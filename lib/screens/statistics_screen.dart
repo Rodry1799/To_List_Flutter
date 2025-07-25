@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 class StatisticsScreen extends StatelessWidget {
+  const StatisticsScreen({super.key});
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -15,11 +17,7 @@ class StatisticsScreen extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
           ),
           child: IconButton(
-            icon: Icon(
-              Icons.arrow_back_ios,
-              color: Colors.grey[600],
-              size: 18,
-            ),
+            icon: Icon(Icons.arrow_back_ios, color: Colors.grey[600], size: 18),
             onPressed: () {
               Navigator.pop(context);
             },
@@ -52,14 +50,11 @@ class StatisticsScreen extends StatelessWidget {
             SizedBox(height: 4),
             Text(
               'Assigned to you this week',
-              style: TextStyle(
-                fontSize: 14,
-                color: Colors.grey[600],
-              ),
+              style: TextStyle(fontSize: 14, color: Colors.grey[600]),
             ),
-            
+
             SizedBox(height: 32),
-            
+
             // Month Tabs
             Row(
               children: [
@@ -74,9 +69,9 @@ class StatisticsScreen extends StatelessWidget {
                 _buildMonthTab('July', false),
               ],
             ),
-            
+
             SizedBox(height: 32),
-            
+
             // Statistics Section
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -96,6 +91,7 @@ class StatisticsScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                     boxShadow: [
                       BoxShadow(
+                        // ignore: deprecated_member_use
                         color: Colors.grey.withOpacity(0.1),
                         spreadRadius: 1,
                         blurRadius: 5,
@@ -107,10 +103,7 @@ class StatisticsScreen extends StatelessWidget {
                     children: [
                       Text(
                         'Week',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: Colors.black87,
-                        ),
+                        style: TextStyle(fontSize: 14, color: Colors.black87),
                       ),
                       SizedBox(width: 4),
                       Icon(
@@ -123,27 +116,48 @@ class StatisticsScreen extends StatelessWidget {
                 ),
               ],
             ),
-            
+
             SizedBox(height: 20),
-            
+
             // Chart Numbers
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                Text('13', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-                Text('20', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-                Text('10', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-                Text('20', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-                Text('25', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-                Text('14', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-                Text('18', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+                Text(
+                  '13',
+                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                ),
+                Text(
+                  '20',
+                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                ),
+                Text(
+                  '10',
+                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                ),
+                Text(
+                  '20',
+                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                ),
+                Text(
+                  '25',
+                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                ),
+                Text(
+                  '14',
+                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                ),
+                Text(
+                  '18',
+                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                ),
               ],
             ),
-            
+
             SizedBox(height: 16),
-            
+
             // Chart
-            Container(
+            SizedBox(
               height: 200,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -159,25 +173,24 @@ class StatisticsScreen extends StatelessWidget {
                 ],
               ),
             ),
-            
+
             SizedBox(height: 16),
-            
+
             // Chart Labels
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day) =>
-                Text(
-                  day,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey[600],
-                  ),
-                ),
-              ).toList(),
+              children: ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+                  .map(
+                    (day) => Text(
+                      day,
+                      style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                    ),
+                  )
+                  .toList(),
             ),
-            
+
             SizedBox(height: 40),
-            
+
             // Latest Activities
             Text(
               'Latest Activities',
@@ -187,9 +200,9 @@ class StatisticsScreen extends StatelessWidget {
                 color: Colors.black87,
               ),
             ),
-            
+
             SizedBox(height: 20),
-            
+
             // Activity Items
             _buildActivityItem(
               'Project Meeting',
@@ -197,7 +210,7 @@ class StatisticsScreen extends StatelessWidget {
               Color(0xFF4CAF50),
               Icons.people,
             ),
-            
+
             _buildActivityItem(
               'Web Page Design',
               '',
@@ -209,7 +222,7 @@ class StatisticsScreen extends StatelessWidget {
       ),
     );
   }
-  
+
   Widget _buildMonthTab(String month, bool isSelected) {
     return Text(
       month,
@@ -220,25 +233,35 @@ class StatisticsScreen extends StatelessWidget {
       ),
     );
   }
-  
+
   Widget _buildChartBar(int value, int maxValue, bool isHighlighted) {
     double height = (value / maxValue) * 160;
-    
+
     return Container(
       width: 24,
       height: height,
       decoration: BoxDecoration(
-        color: isHighlighted ? Color(0xFF2196F3) : Color(0xFF2196F3).withOpacity(0.3),
+        // ignore: deprecated_member_use
+        color: isHighlighted
+            ? Color(0xFF2196F3)
+            // ignore: deprecated_member_use
+            : Color(0xFF2196F3).withOpacity(0.3),
         borderRadius: BorderRadius.circular(12),
       ),
     );
   }
-  
-  Widget _buildActivityItem(String title, String status, Color color, IconData icon) {
+
+  Widget _buildActivityItem(
+    String title,
+    String status,
+    Color color,
+    IconData icon,
+  ) {
     return Container(
       margin: EdgeInsets.only(bottom: 16),
       padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
+        // ignore: deprecated_member_use
         color: color.withOpacity(0.1),
         borderRadius: BorderRadius.circular(16),
       ),
@@ -248,14 +271,11 @@ class StatisticsScreen extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
+              // ignore: deprecated_member_use
               color: color.withOpacity(0.2),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(
-              icon,
-              color: color,
-              size: 20,
-            ),
+            child: Icon(icon, color: color, size: 20),
           ),
           SizedBox(width: 16),
           Expanded(
@@ -289,4 +309,3 @@ class StatisticsScreen extends StatelessWidget {
     );
   }
 }
-
