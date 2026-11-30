@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:to_list/controllers/auth_controller.dart';
-import 'package:to_list/controllers/color_controller.dart';
 import 'package:to_list/l10n/app_localizations.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
@@ -158,16 +157,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
     final authController = Get.find<AuthController>();
 
-    // Determine the profile image path to use
-    String? profileImagePath;
-    if (_selectedImage != null) {
-      // Use the newly selected image
-      profileImagePath = _selectedImage!.path;
-    } else if (_currentImagePath != null) {
-      // Keep the existing image
-      profileImagePath = _currentImagePath;
-    }
-    // If both are null, the image will be removed
+    // Note: Profile image handling will be implemented later
 
     // تحديث البيانات باستخدام AuthController
     final success = await authController.updateUserName(
@@ -187,7 +177,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Widget build(BuildContext context) {
     final localizations = AppLocalizations.of(context)!;
     final authController = Get.find<AuthController>();
-    final colorController = Get.find<ColorController>();
 
     return Scaffold(
       appBar: AppBar(

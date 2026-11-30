@@ -120,14 +120,9 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFF000000),
       body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF667EEA), Color(0xFF764BA2), Color(0xFF667EEA)],
-          ),
-        ),
+        decoration: const BoxDecoration(color: Color(0xFF000000)),
         child: SafeArea(
           child: FadeTransition(
             opacity: _fadeAnimation,
@@ -139,22 +134,30 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
                   SliverAppBar(
                     expandedHeight: 120,
                     floating: true,
-                    backgroundColor: Colors.transparent,
+                    backgroundColor: const Color(0xFF1A1A1A),
                     elevation: 0,
                     flexibleSpace: FlexibleSpaceBar(
-                      title: Text(
-                        'تتبع التقدم',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 24,
+                      background: Container(
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF1A1A1A),
+                        ),
+                        child: const SafeArea(
+                          child: Center(
+                            child: Text(
+                              'تتبع التقدم',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 24,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                      centerTitle: true,
                     ),
                     actions: [
                       IconButton(
-                        icon: Icon(Icons.settings, color: Colors.white),
+                        icon: const Icon(Icons.settings, color: Colors.white),
                         onPressed: () => _showSettingsDialog(),
                       ),
                     ],
@@ -223,26 +226,20 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
       animation: _progressAnimation,
       builder: (context, child) {
         return Container(
-          padding: EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: const Color(0xFF1A1A1A),
             borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.1),
-                blurRadius: 20,
-                offset: Offset(0, 10),
-              ),
-            ],
+            border: Border.all(color: Colors.grey[800]!),
           ),
           child: Column(
             children: [
-              Text(
+              const Text(
                 'التقدم الإجمالي',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: Colors.black87,
+                  color: Colors.white,
                 ),
               ),
               SizedBox(height: 20),
@@ -255,18 +252,18 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
                     child: CircularProgressIndicator(
                       value: _progressAnimation.value * (overallProgress / 100),
                       strokeWidth: 8,
-                      backgroundColor: Colors.grey[200],
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        Color(0xFF667EEA),
+                      backgroundColor: Colors.grey[800],
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        Colors.blue,
                       ),
                     ),
                   ),
                   Text(
                     '${(overallProgress * _progressAnimation.value).toInt()}%',
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 24,
+                      color: Colors.white,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF667EEA),
                     ),
                   ),
                 ],
@@ -440,15 +437,9 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
   Widget _buildTasksList() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: const Color(0xFF1A1A1A),
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 15,
-            offset: Offset(0, 5),
-          ),
-        ],
+        border: Border.all(color: Colors.grey[800]!),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -458,12 +449,12 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
+                const Text(
                   'المهام',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: Colors.black87,
+                    color: Colors.white,
                   ),
                 ),
                 Switch(
@@ -494,12 +485,12 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
       padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: isEditing
-            ? Color(0xFF667EEA).withValues(alpha: 0.1)
-            : Colors.grey[50],
+            ? Colors.blue.withValues(alpha: 0.1)
+            : const Color(0xFF2A2A2A),
         borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: isEditing ? Color(0xFF667EEA) : Colors.transparent,
-          width: 2,
+          color: isEditing ? Colors.blue : Colors.grey[700]!,
+          width: 1,
         ),
       ),
       child: Column(
@@ -511,10 +502,10 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
               Expanded(
                 child: Text(
                   task.name,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
-                    color: Colors.black87,
+                    color: Colors.white,
                   ),
                 ),
               ),
@@ -607,17 +598,11 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
     Color color,
   ) {
     return Container(
-      padding: EdgeInsets.all(20),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: const Color(0xFF1A1A1A),
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 10,
-            offset: Offset(0, 5),
-          ),
-        ],
+        border: Border.all(color: Colors.grey[800]!),
       ),
       child: Column(
         children: [
@@ -639,7 +624,7 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
             ),
           ),
           SizedBox(height: 4),
-          Text(title, style: TextStyle(fontSize: 14, color: Colors.grey[600])),
+          Text(title, style: TextStyle(fontSize: 14, color: Colors.grey[400])),
         ],
       ),
     );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:to_list/utils/app_colors.dart';
 
 class AnimatedEmptyState extends StatefulWidget {
   final IconData icon;
@@ -142,51 +143,71 @@ class _AnimatedEmptyStateState extends State<AnimatedEmptyState>
           child: ScaleTransition(
             scale: _scaleAnimation,
             child: Padding(
-              padding: const EdgeInsets.all(40.0),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 40.0,
+                vertical: 20.0,
+              ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  // الأيقونة المتحركة
+                  // الأيقونة المتحركة (Illustrative style)
                   AnimatedBuilder(
                     animation: _bounceAnimation,
                     builder: (context, child) {
                       return Transform.scale(
-                        scale: 1.0 + (_bounceAnimation.value * 0.1),
+                        scale: 1.0 + (_bounceAnimation.value * 0.05),
                         child: Container(
-                          width: 120,
-                          height: 120,
+                          width: 160,
+                          height: 160,
                           decoration: BoxDecoration(
-                            color: (widget.iconColor ?? Colors.blue).withValues(
-                              alpha: 0.1,
+                            gradient: LinearGradient(
+                              colors: [
+                                (widget.iconColor ?? AppColors.primary)
+                                    .withValues(alpha: 0.15),
+                                (widget.iconColor ?? AppColors.primary)
+                                    .withValues(alpha: 0.05),
+                              ],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
                             ),
                             shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: (widget.iconColor ?? Colors.blue)
-                                    .withValues(alpha: 0.2),
-                                blurRadius: 20,
-                                spreadRadius: 5,
+                          ),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              // Background decorative circles
+                              Container(
+                                width: 120,
+                                height: 120,
+                                decoration: BoxDecoration(
+                                  color: (widget.iconColor ?? AppColors.primary)
+                                      .withValues(alpha: 0.1),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              Icon(
+                                widget.icon,
+                                size: 70,
+                                color: widget.iconColor ?? AppColors.primary,
                               ),
                             ],
-                          ),
-                          child: Icon(
-                            widget.icon,
-                            size: 60,
-                            color: widget.iconColor ?? Colors.blue,
                           ),
                         ),
                       );
                     },
                   ),
 
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 32),
 
                   // العنوان
                   Text(
                     widget.title,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    style: const TextStyle(
+                      fontSize: 24,
                       fontWeight: FontWeight.bold,
-                      color: Colors.grey[700],
+                      color: AppColors.textPrimary,
+                      letterSpacing: 0.5,
                     ),
                     textAlign: TextAlign.center,
                   ),
@@ -196,14 +217,15 @@ class _AnimatedEmptyStateState extends State<AnimatedEmptyState>
                   // النص الفرعي
                   Text(
                     widget.subtitle,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: Colors.grey[500],
-                      height: 1.5,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      color: AppColors.textSecondary,
+                      height: 1.6,
                     ),
                     textAlign: TextAlign.center,
                   ),
 
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 40),
 
                   // الويدجت المخصص أو الزر
                   if (widget.customWidget != null)

@@ -1,13 +1,13 @@
-import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:to_list/database/database_helper.dart';
 import 'package:to_list/models/task_model.dart';
 import 'package:to_list/services/auth_service.dart';
 
 class TaskService {
-  static const String _tasksKeyPrefix = 'tasks_user_';
   static TaskService? _instance;
   final AuthService _authService = AuthService.instance;
+  final DatabaseHelper _dbHelper = DatabaseHelper.instance;
 
   TaskService._internal();
 
@@ -16,28 +16,77 @@ class TaskService {
     return _instance!;
   }
 
-  // الحصول على مفتاح المهام للمستخدم الحالي
-  Future<String?> _getCurrentUserTasksKey() async {
+  /// الحصول على معرف المستخدم الحالي
+  Future<String?> _getCurrentUserId() async {
     final currentUser = await _authService.getCurrentUser();
     if (currentUser == null) {
       debugPrint('لا يوجد مستخدم مسجل الدخول');
       return null;
     }
-    return '$_tasksKeyPrefix${currentUser.id}';
+    return currentUser.id;
+  }
+
+  /// جلب المهام الفرعية لمجموعة من المهام دفعة واحدة لتجنب N+1 queries
+  Future<Map<String, List<SubTask>>> _getSubtasksForTasks(
+    Database db,
+    List<String> taskIds,
+  ) async {
+    if (taskIds.isEmpty) return {};
+    final placeholders = List.filled(taskIds.length, '?').join(',');
+    final rows = await db.query(
+      'subtasks',
+      where: 'task_id IN ($placeholders)',
+      whereArgs: taskIds,
+    );
+
+    final Map<String, List<SubTask>> result = {};
+    for (final row in rows) {
+      final taskId = row['task_id'] as String;
+      result.putIfAbsent(taskId, () => []).add(
+            DatabaseHelper.subtaskFromDbMap(row),
+          );
+    }
+    return result;
+  }
+
+  Future<List<Task>> _hydrateTasks(
+    Database db,
+    List<Map<String, dynamic>> taskRows,
+  ) async {
+    if (taskRows.isEmpty) return [];
+    final taskIds = taskRows.map((r) => r['id'] as String).toList();
+    final subtasksMap = await _getSubtasksForTasks(db, taskIds);
+
+    return taskRows.map((row) {
+      final id = row['id'] as String;
+      return DatabaseHelper.taskFromDbMap(
+        row,
+        subtasks: subtasksMap[id] ?? const [],
+      );
+    }).toList();
   }
 
   // إنشاء مهمة جديدة (Create)
   Future<bool> createTask(Task task) async {
     try {
-      final tasksKey = await _getCurrentUserTasksKey();
-      if (tasksKey == null) return false;
+      final userId = await _getCurrentUserId();
+      if (userId == null) return false;
 
-      final prefs = await SharedPreferences.getInstance();
-      final tasks = await getAllTasks();
-      tasks.add(task);
-
-      final tasksJson = tasks.map((task) => task.toMap()).toList();
-      await prefs.setString(tasksKey, jsonEncode(tasksJson));
+      final db = await _dbHelper.database;
+      await db.transaction((txn) async {
+        await txn.insert(
+          'tasks',
+          DatabaseHelper.taskToDbMap(task, userId),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+        for (final sub in task.subtasks) {
+          await txn.insert(
+            'subtasks',
+            DatabaseHelper.subtaskToDbMap(sub, task.id),
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+      });
       return true;
     } catch (e) {
       debugPrint('خطأ في إنشاء المهمة: $e');
@@ -48,18 +97,17 @@ class TaskService {
   // قراءة جميع المهام (Read)
   Future<List<Task>> getAllTasks() async {
     try {
-      final tasksKey = await _getCurrentUserTasksKey();
-      if (tasksKey == null) return [];
+      final userId = await _getCurrentUserId();
+      if (userId == null) return [];
 
-      final prefs = await SharedPreferences.getInstance();
-      final tasksString = prefs.getString(tasksKey);
-
-      if (tasksString == null) {
-        return [];
-      }
-
-      final tasksJson = jsonDecode(tasksString) as List;
-      return tasksJson.map((taskMap) => Task.fromMap(taskMap)).toList();
+      final db = await _dbHelper.database;
+      final rows = await db.query(
+        'tasks',
+        where: 'user_id = ?',
+        whereArgs: [userId],
+        orderBy: 'created_at ASC',
+      );
+      return await _hydrateTasks(db, rows);
     } catch (e) {
       debugPrint('خطأ في قراءة المهام: $e');
       return [];
@@ -69,8 +117,19 @@ class TaskService {
   // قراءة مهمة واحدة بالمعرف (Read)
   Future<Task?> getTaskById(String id) async {
     try {
-      final tasks = await getAllTasks();
-      return tasks.firstWhere((task) => task.id == id);
+      final userId = await _getCurrentUserId();
+      if (userId == null) return null;
+
+      final db = await _dbHelper.database;
+      final rows = await db.query(
+        'tasks',
+        where: 'id = ? AND user_id = ?',
+        whereArgs: [id, userId],
+        limit: 1,
+      );
+      if (rows.isEmpty) return null;
+      final hydrated = await _hydrateTasks(db, rows);
+      return hydrated.first;
     } catch (e) {
       debugPrint('خطأ في العثور على المهمة: $e');
       return null;
@@ -80,22 +139,37 @@ class TaskService {
   // تحديث مهمة موجودة (Update)
   Future<bool> updateTask(Task updatedTask) async {
     try {
-      final tasksKey = await _getCurrentUserTasksKey();
-      if (tasksKey == null) return false;
+      final userId = await _getCurrentUserId();
+      if (userId == null) return false;
 
-      final prefs = await SharedPreferences.getInstance();
-      final tasks = await getAllTasks();
+      final db = await _dbHelper.database;
+      return await db.transaction((txn) async {
+        final updatedCount = await txn.update(
+          'tasks',
+          DatabaseHelper.taskToDbMap(updatedTask, userId),
+          where: 'id = ? AND user_id = ?',
+          whereArgs: [updatedTask.id, userId],
+        );
 
-      final index = tasks.indexWhere((task) => task.id == updatedTask.id);
-      if (index == -1) {
-        return false; // المهمة غير موجودة
-      }
+        if (updatedCount == 0) {
+          return false;
+        }
 
-      tasks[index] = updatedTask;
-
-      final tasksJson = tasks.map((task) => task.toMap()).toList();
-      await prefs.setString(tasksKey, jsonEncode(tasksJson));
-      return true;
+        // استبدال المهام الفرعية
+        await txn.delete(
+          'subtasks',
+          where: 'task_id = ?',
+          whereArgs: [updatedTask.id],
+        );
+        for (final sub in updatedTask.subtasks) {
+          await txn.insert(
+            'subtasks',
+            DatabaseHelper.subtaskToDbMap(sub, updatedTask.id),
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        return true;
+      });
     } catch (e) {
       debugPrint('خطأ في تحديث المهمة: $e');
       return false;
@@ -105,22 +179,16 @@ class TaskService {
   // حذف مهمة (Delete)
   Future<bool> deleteTask(String taskId) async {
     try {
-      final tasksKey = await _getCurrentUserTasksKey();
-      if (tasksKey == null) return false;
+      final userId = await _getCurrentUserId();
+      if (userId == null) return false;
 
-      final prefs = await SharedPreferences.getInstance();
-      final tasks = await getAllTasks();
-
-      final initialLength = tasks.length;
-      tasks.removeWhere((task) => task.id == taskId);
-
-      if (tasks.length == initialLength) {
-        return false; // المهمة غير موجودة
-      }
-
-      final tasksJson = tasks.map((task) => task.toMap()).toList();
-      await prefs.setString(tasksKey, jsonEncode(tasksJson));
-      return true;
+      final db = await _dbHelper.database;
+      final deletedCount = await db.delete(
+        'tasks',
+        where: 'id = ? AND user_id = ?',
+        whereArgs: [taskId, userId],
+      );
+      return deletedCount > 0;
     } catch (e) {
       debugPrint('خطأ في حذف المهمة: $e');
       return false;
@@ -145,16 +213,23 @@ class TaskService {
     }
   }
 
-  // البحث في المهام
+  // البحث في المهام عبر SQL
   Future<List<Task>> searchTasks(String query) async {
     try {
-      final tasks = await getAllTasks();
-      if (query.isEmpty) return tasks;
+      if (query.isEmpty) return await getAllTasks();
 
-      return tasks.where((task) {
-        return task.title.toLowerCase().contains(query.toLowerCase()) ||
-            task.description.toLowerCase().contains(query.toLowerCase());
-      }).toList();
+      final userId = await _getCurrentUserId();
+      if (userId == null) return [];
+
+      final db = await _dbHelper.database;
+      final pattern = '%$query%';
+      final rows = await db.query(
+        'tasks',
+        where: 'user_id = ? AND (title LIKE ? OR description LIKE ?)',
+        whereArgs: [userId, pattern, pattern],
+        orderBy: 'created_at ASC',
+      );
+      return await _hydrateTasks(db, rows);
     } catch (e) {
       debugPrint('خطأ في البحث: $e');
       return [];
@@ -163,23 +238,62 @@ class TaskService {
 
   // الحصول على المهام المكتملة
   Future<List<Task>> getCompletedTasks() async {
-    final tasks = await getAllTasks();
-    return tasks.where((task) => task.isCompleted).toList();
+    try {
+      final userId = await _getCurrentUserId();
+      if (userId == null) return [];
+
+      final db = await _dbHelper.database;
+      final rows = await db.query(
+        'tasks',
+        where: 'user_id = ? AND is_completed = 1',
+        whereArgs: [userId],
+        orderBy: 'created_at ASC',
+      );
+      return await _hydrateTasks(db, rows);
+    } catch (e) {
+      debugPrint('خطأ في جلب المهام المكتملة: $e');
+      return [];
+    }
   }
 
   // الحصول على المهام غير المكتملة
   Future<List<Task>> getPendingTasks() async {
-    final tasks = await getAllTasks();
-    return tasks.where((task) => !task.isCompleted).toList();
+    try {
+      final userId = await _getCurrentUserId();
+      if (userId == null) return [];
+
+      final db = await _dbHelper.database;
+      final rows = await db.query(
+        'tasks',
+        where: 'user_id = ? AND is_completed = 0',
+        whereArgs: [userId],
+        orderBy: 'created_at ASC',
+      );
+      return await _hydrateTasks(db, rows);
+    } catch (e) {
+      debugPrint('خطأ في جلب المهام غير المكتملة: $e');
+      return [];
+    }
   }
 
   // الحصول على المهام المفضلة
   Future<List<Task>> getFavoriteTasks() async {
-    final tasks = await getAllTasks();
-    final favoriteTasks = tasks.where((task) => task.isFavorite).toList();
-    debugPrint('إجمالي المهام: ${tasks.length}');
-    debugPrint('المهام المفضلة: ${favoriteTasks.length}');
-    return favoriteTasks;
+    try {
+      final userId = await _getCurrentUserId();
+      if (userId == null) return [];
+
+      final db = await _dbHelper.database;
+      final rows = await db.query(
+        'tasks',
+        where: 'user_id = ? AND is_favorite = 1',
+        whereArgs: [userId],
+        orderBy: 'created_at ASC',
+      );
+      return await _hydrateTasks(db, rows);
+    } catch (e) {
+      debugPrint('خطأ في جلب المهام المفضلة: $e');
+      return [];
+    }
   }
 
   // تبديل حالة المفضلة للمهمة
@@ -191,32 +305,30 @@ class TaskService {
         return false;
       }
 
-      debugPrint(
-        'تبديل المفضلة للمهمة: ${task.title} من ${task.isFavorite} إلى ${!task.isFavorite}',
-      );
-
       final updatedTask = task.copyWith(
         isFavorite: !task.isFavorite,
         updatedAt: DateTime.now(),
       );
 
-      final result = await updateTask(updatedTask);
-      debugPrint('نتيجة التحديث: $result');
-      return result;
+      return await updateTask(updatedTask);
     } catch (e) {
       debugPrint('خطأ في تبديل حالة المفضلة: $e');
       return false;
     }
   }
 
-  // مسح جميع المهام
+  // مسح جميع المهام للمستخدم الحالي
   Future<bool> clearAllTasks() async {
     try {
-      final tasksKey = await _getCurrentUserTasksKey();
-      if (tasksKey == null) return false;
+      final userId = await _getCurrentUserId();
+      if (userId == null) return false;
 
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(tasksKey);
+      final db = await _dbHelper.database;
+      await db.delete(
+        'tasks',
+        where: 'user_id = ?',
+        whereArgs: [userId],
+      );
       return true;
     } catch (e) {
       debugPrint('خطأ في مسح المهام: $e');

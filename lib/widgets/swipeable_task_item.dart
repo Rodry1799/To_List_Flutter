@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:to_list/models/task_model.dart';
+import 'package:to_list/utils/app_colors.dart';
 import 'package:to_list/l10n/app_localizations.dart';
 
 class SwipeableTaskItem extends StatelessWidget {
@@ -111,43 +112,51 @@ class SwipeableTaskItem extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        margin: const EdgeInsets.only(bottom: 15),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(16),
-          border: task.isFavorite
-              ? Border.all(
-                  color: Colors.pink.withValues(alpha: 0.3),
-                  width: 1.5,
-                )
-              : null,
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: task.isFavorite
+                ? AppColors.secondary.withValues(alpha: 0.5)
+                : Colors.white.withValues(alpha: 0.05),
+            width: task.isFavorite ? 1.5 : 1,
+          ),
           boxShadow: [
             BoxShadow(
-              color: task.isFavorite
-                  ? Colors.pink.withValues(alpha: 0.1)
-                  : Colors.grey.withValues(alpha: 0.1),
-              spreadRadius: 1,
+              color: Colors.black.withValues(alpha: 0.2),
               blurRadius: 10,
-              offset: const Offset(0, 2),
+              offset: const Offset(0, 4),
             ),
           ],
         ),
         child: Row(
           children: [
-            // أيقونة المهمة
+            // Icon Container
             Container(
-              width: 40,
-              height: 40,
+              width: 48,
+              height: 48,
               decoration: BoxDecoration(
-                color: task.iconColor.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
+                gradient: LinearGradient(
+                  colors: [
+                    task.iconColor.withValues(alpha: 0.2),
+                    task.iconColor.withValues(alpha: 0.1),
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: task.iconColor.withValues(alpha: 0.3),
+                  width: 1,
+                ),
               ),
-              child: Icon(task.icon, color: task.iconColor, size: 20),
+              child: Icon(task.icon, color: task.iconColor, size: 24),
             ),
             const SizedBox(width: 16),
 
-            // محتوى المهمة
+            // Content
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -163,44 +172,68 @@ class SwipeableTaskItem extends StatelessWidget {
                                     ? TextDecoration.lineThrough
                                     : TextDecoration.none,
                                 color: task.isCompleted
-                                    ? Colors.grey[500]
-                                    : null,
+                                    ? AppColors.textDisabled
+                                    : AppColors.textPrimary,
+                                fontWeight: FontWeight.w600,
                               ),
                         ),
                       ),
                       if (task.isFavorite)
-                        const Icon(
-                          Icons.favorite,
-                          color: Colors.pink,
-                          size: 16,
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: Icon(
+                            Icons.star_rounded,
+                            color: AppColors.warning,
+                            size: 18,
+                          ),
                         ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    task.time,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: task.isCompleted ? Colors.grey[400] : null,
-                    ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.access_time_rounded,
+                        size: 14,
+                        color: AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        task.time,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
 
-            // زر تبديل حالة الإكمال
-            IconButton(
-              onPressed: onToggleCompletion,
-              icon: Icon(
-                task.isCompleted
-                    ? Icons.check_circle
-                    : Icons.radio_button_unchecked,
-                color: task.isCompleted ? Colors.green : Colors.grey[400],
-              ),
-              tooltip: task.isCompleted ? 'إلغاء الإكمال' : 'تم الإكمال',
+            // Actions
+            Row(
+              children: [
+                IconButton(
+                  onPressed: onToggleCompletion,
+                  icon: Icon(
+                    task.isCompleted
+                        ? Icons.check_circle_rounded
+                        : Icons.circle_outlined,
+                    color: task.isCompleted
+                        ? AppColors.success
+                        : AppColors.textDisabled,
+                    size: 28,
+                  ),
+                  tooltip: task.isCompleted ? 'إلغاء الإكمال' : 'تم الإكمال',
+                ),
+                Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  color: AppColors.textDisabled.withValues(alpha: 0.5),
+                  size: 16,
+                ),
+              ],
             ),
-
-            // سهم للانتقال إلى التفاصيل
-            Icon(Icons.arrow_forward_ios, color: Colors.grey[400], size: 16),
           ],
         ),
       ),

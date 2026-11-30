@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:to_list/controllers/color_controller.dart';
+import 'package:to_list/controllers/task_controller.dart';
 import 'package:to_list/models/task_model.dart';
-import 'package:to_list/services/task_service.dart';
 import 'edit_task_screen.dart';
 
 class TaskDetailsScreen extends StatefulWidget {
@@ -12,560 +14,583 @@ class TaskDetailsScreen extends StatefulWidget {
   State<TaskDetailsScreen> createState() => _TaskDetailsScreenState();
 }
 
-class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
+class _TaskDetailsScreenState extends State<TaskDetailsScreen>
+    with TickerProviderStateMixin {
   late Task currentTask;
-  final TaskService _taskService = TaskService.instance;
+  final TaskController _taskController = Get.find<TaskController>();
+  late AnimationController _fadeController;
+  late AnimationController _slideController;
+  late Animation<double> _fadeAnimation;
+  late Animation<Offset> _slideAnimation;
 
   @override
   void initState() {
     super.initState();
     currentTask = widget.task;
+    _initializeAnimations();
+  }
+
+  void _initializeAnimations() {
+    _fadeController = AnimationController(
+      duration: const Duration(milliseconds: 800),
+      vsync: this,
+    );
+    _slideController = AnimationController(
+      duration: const Duration(milliseconds: 600),
+      vsync: this,
+    );
+
+    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _fadeController, curve: Curves.easeInOut),
+    );
+    _slideAnimation =
+        Tween<Offset>(begin: const Offset(0, 0.3), end: Offset.zero).animate(
+          CurvedAnimation(parent: _slideController, curve: Curves.easeOutCubic),
+        );
+
+    _fadeController.forward();
+    _slideController.forward();
+  }
+
+  @override
+  void dispose() {
+    _fadeController.dispose();
+    _slideController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Color(0xFFF5F7FA),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: Container(
-          margin: EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: IconButton(
-            icon: Icon(Icons.arrow_back_ios, color: Colors.grey[600], size: 18),
-            onPressed: () {
-              Navigator.pop(context);
-            },
-          ),
-        ),
-        title: Text(
-          'تفاصيل المهمة',
-          style: TextStyle(
-            color: Colors.black,
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        centerTitle: true,
-        actions: [
-          Container(
-            margin: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: IconButton(
-              icon: Icon(Icons.edit, color: Colors.grey[600], size: 18),
-              onPressed: () async {
-                final scaffoldMessenger = ScaffoldMessenger.of(context);
-                final updatedTask = await Navigator.push<Task>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => EditTaskScreen(task: currentTask),
-                  ),
-                );
+    final colorController = Get.find<ColorController>();
 
-                if (updatedTask != null && mounted) {
-                  setState(() {
-                    currentTask = updatedTask;
-                  });
-                  scaffoldMessenger.showSnackBar(
-                    const SnackBar(content: Text('تم تحديث المهمة بنجاح')),
-                  );
-                }
-              },
-              tooltip: 'تحرير المهمة',
+    return Scaffold(
+      backgroundColor: const Color(0xFF000000),
+      body: CustomScrollView(
+        slivers: [
+          // Modern App Bar
+          SliverAppBar(
+            expandedHeight: 200,
+            floating: false,
+            pinned: true,
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            leading: Container(
+              margin: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF2A2A2A),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey[700]!),
+              ),
+              child: IconButton(
+                icon: const Icon(
+                  Icons.arrow_back_ios,
+                  color: Colors.white,
+                  size: 18,
+                ),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ),
+            actions: [
+              Container(
+                margin: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2A2A2A),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey[700]!),
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.edit, color: Colors.white, size: 18),
+                  onPressed: () => _editTask(),
+                ),
+              ),
+              Container(
+                margin: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2A2A2A),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey[700]!),
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.delete, color: Colors.red, size: 18),
+                  onPressed: () => _deleteTask(),
+                ),
+              ),
+            ],
+            flexibleSpace: FlexibleSpaceBar(
+              background: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: colorController.selectedGradient,
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                ),
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Icon(
+                                currentTask.icon,
+                                color: Colors.white,
+                                size: 32,
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    currentTask.title,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: currentTask.isCompleted
+                                          ? Colors.green.withValues(alpha: 0.2)
+                                          : Colors.orange.withValues(
+                                              alpha: 0.2,
+                                            ),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Text(
+                                      currentTask.isCompleted
+                                          ? 'مكتملة'
+                                          : 'قيد التنفيذ',
+                                      style: TextStyle(
+                                        color: currentTask.isCompleted
+                                            ? Colors.green[100]
+                                            : Colors.orange[100],
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // Content
+          SliverToBoxAdapter(
+            child: FadeTransition(
+              opacity: _fadeAnimation,
+              child: SlideTransition(
+                position: _slideAnimation,
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Task Details Card
+                      _buildTaskDetailsCard(),
+                      const SizedBox(height: 20),
+
+                      // Task Actions
+                      _buildTaskActions(),
+                      const SizedBox(height: 20),
+
+                      // Task Statistics
+                      _buildTaskStatistics(),
+                      const SizedBox(height: 20),
+
+                      // Task Progress
+                      _buildTaskProgress(),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Task Icon and Title
-            Row(
-              children: [
-                Container(
-                  width: 60,
-                  height: 60,
-                  decoration: BoxDecoration(
-                    color: currentTask.iconColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Icon(
-                    currentTask.icon,
-                    color: currentTask.iconColor,
-                    size: 30,
-                  ),
-                ),
-                SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        currentTask.title,
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
-                          decoration: currentTask.isCompleted
-                              ? TextDecoration.lineThrough
-                              : TextDecoration.none,
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: currentTask.isCompleted
-                              ? Colors.green.withValues(alpha: 0.1)
-                              : Colors.orange.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          currentTask.isCompleted ? 'مكتملة' : 'قيد التنفيذ',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: currentTask.isCompleted
-                                ? Colors.green[700]
-                                : Colors.orange[700],
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: 20),
+    );
+  }
 
-            // Date and Time
-            Row(
-              children: [
-                Icon(Icons.access_time, color: Color(0xFF2196F3), size: 16),
-                SizedBox(width: 8),
-                Text(
-                  currentTask.time,
-                  style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+  Widget _buildTaskDetailsCard() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A1A1A),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey[800]!),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.description, color: Colors.white, size: 20),
+              const SizedBox(width: 8),
+              const Text(
+                'تفاصيل المهمة',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
                 ),
-              ],
-            ),
-            SizedBox(height: 12),
-
-            // Created Date
-            Row(
-              children: [
-                Icon(Icons.calendar_today, color: Color(0xFF2196F3), size: 16),
-                SizedBox(width: 8),
-                Text(
-                  'تم الإنشاء: ${_formatDate(currentTask.createdAt)}',
-                  style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-                ),
-              ],
-            ),
-
-            if (currentTask.updatedAt != null) ...[
-              SizedBox(height: 8),
-              Row(
-                children: [
-                  Icon(Icons.update, color: Color(0xFF2196F3), size: 16),
-                  SizedBox(width: 8),
-                  Text(
-                    'آخر تحديث: ${_formatDate(currentTask.updatedAt!)}',
-                    style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-                  ),
-                ],
               ),
             ],
-
-            SizedBox(height: 24),
-
-            // Progress Section
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'In Progress',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black87,
-                  ),
-                ),
-                Text(
-                  '60%',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black87,
-                  ),
-                ),
-              ],
+          ),
+          const SizedBox(height: 16),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF2A2A2A),
+              borderRadius: BorderRadius.circular(12),
             ),
-            SizedBox(height: 8),
-            LinearProgressIndicator(
-              value: 0.6,
-              backgroundColor: Colors.grey[200],
-              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2196F3)),
-              minHeight: 6,
-            ),
-
-            SizedBox(height: 32),
-
-            // Description Section
-            Text(
-              'الوصف',
+            child: Text(
+              currentTask.description.isNotEmpty
+                  ? currentTask.description
+                  : 'لا يوجد وصف لهذه المهمة',
               style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: Colors.black87,
+                fontSize: 14,
+                color: currentTask.description.isNotEmpty
+                    ? Colors.white
+                    : Colors.grey[400],
+                height: 1.5,
               ),
             ),
-            SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.grey[50],
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey[200]!),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              const Icon(Icons.access_time, color: Colors.white, size: 16),
+              const SizedBox(width: 8),
+              Text(
+                'الوقت: ${currentTask.time}',
+                style: const TextStyle(color: Colors.white, fontSize: 14),
               ),
-              child: Text(
-                currentTask.description.isNotEmpty
-                    ? currentTask.description
-                    : 'لا يوجد وصف لهذه المهمة',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: currentTask.description.isNotEmpty
-                      ? Colors.grey[700]
-                      : Colors.grey[500],
-                  height: 1.5,
-                ),
-              ),
-            ),
-
-            SizedBox(height: 32),
-
-            // Members Section
-            Text(
-              'Members',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: Colors.black87,
-              ),
-            ),
-            SizedBox(height: 16),
-            Row(
-              children: [
-                ...List.generate(
-                  5,
-                  (index) => Container(
-                    margin: EdgeInsets.only(right: 8),
-                    child: CircleAvatar(
-                      radius: 20,
-                      backgroundColor: Colors.grey[300],
-                      child: Icon(
-                        Icons.person,
-                        color: Colors.grey[600],
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                ),
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[200],
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(Icons.add, color: Colors.grey[600], size: 20),
-                ),
-              ],
-            ),
-
-            SizedBox(height: 32),
-
-            // Tasks Section
-            Text(
-              'Tasks',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: Colors.black87,
-              ),
-            ),
-            SizedBox(height: 16),
-
-            // Task Item 1
-            Container(
-              margin: EdgeInsets.only(bottom: 12),
-              padding: EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: [
-                  BoxShadow(
-                    // ignore: deprecated_member_use
-                    color: Colors.grey.withOpacity(0.1),
-                    spreadRadius: 1,
-                    blurRadius: 10,
-                    offset: Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      // ignore: deprecated_member_use
-                      color: Colors.red.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(Icons.play_arrow, color: Colors.red, size: 20),
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Introduction',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black87,
-                          ),
-                        ),
-                        SizedBox(height: 4),
-                        Text(
-                          'Jane Cooper',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey[600],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      color: Color(0xFF2196F3),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(Icons.check, color: Colors.white, size: 16),
-                  ),
-                ],
-              ),
-            ),
-
-            // Task Item 2
-            Container(
-              margin: EdgeInsets.only(bottom: 12),
-              padding: EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: [
-                  BoxShadow(
-                    // ignore: deprecated_member_use
-                    color: Colors.grey.withOpacity(0.1),
-                    spreadRadius: 1,
-                    blurRadius: 10,
-                    offset: Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      // ignore: deprecated_member_use
-                      color: Colors.orange.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
-                      Icons.description,
-                      color: Colors.orange,
-                      size: 20,
-                    ),
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Project Description',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black87,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      color: Colors.orange,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Text(
-                      '2',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ),
-      // أزرار العمل في الأسفل
-      bottomNavigationBar: Container(
-        padding: EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.grey.withValues(alpha: 0.1),
-              spreadRadius: 1,
-              blurRadius: 10,
-              offset: Offset(0, -2),
+    );
+  }
+
+  Widget _buildTaskActions() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A1A1A),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey[800]!),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'إجراءات المهمة',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
             ),
-          ],
-        ),
-        child: Row(
-          children: [
-            // زر تبديل حالة الإكمال
-            Expanded(
-              child: ElevatedButton.icon(
-                onPressed: () async {
-                  final scaffoldMessenger = ScaffoldMessenger.of(context);
-                  final success = await _taskService.toggleTaskCompletion(
-                    currentTask.id,
-                  );
-                  if (success) {
-                    if (mounted) {
-                      setState(() {
-                        currentTask = currentTask.copyWith(
-                          isCompleted: !currentTask.isCompleted,
-                        );
-                      });
-                      scaffoldMessenger.showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            currentTask.isCompleted
-                                ? 'تم وضع علامة كمكتملة'
-                                : 'تم إلغاء علامة الإكمال',
-                          ),
-                        ),
-                      );
-                    }
-                  }
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => _toggleTaskCompletion(),
+                  icon: Icon(
+                    currentTask.isCompleted ? Icons.undo : Icons.check_circle,
+                    color: Colors.white,
+                  ),
+                  label: Text(
+                    currentTask.isCompleted ? 'إلغاء الإكمال' : 'تمييز كمكتملة',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: currentTask.isCompleted
+                        ? Colors.orange
+                        : Colors.green,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _editTask(),
+                  icon: const Icon(Icons.edit, color: Colors.white),
+                  label: const Text(
+                    'تعديل المهمة',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Colors.white),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _deleteTask(),
+                  icon: const Icon(Icons.delete, color: Colors.red),
+                  label: const Text(
+                    'حذف المهمة',
+                    style: TextStyle(color: Colors.red),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Colors.red),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTaskStatistics() {
+    final createdDate = DateTime.now().subtract(const Duration(days: 2));
+    final daysActive = DateTime.now().difference(createdDate).inDays;
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A1A1A),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey[800]!),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'إحصائيات المهمة',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: _buildStatItem(
+                  'الحالة',
+                  currentTask.isCompleted ? 'مكتملة' : 'قيد التنفيذ',
+                  currentTask.isCompleted ? Colors.green : Colors.orange,
+                  currentTask.isCompleted ? Icons.check_circle : Icons.pending,
+                ),
+              ),
+              Expanded(
+                child: _buildStatItem(
+                  'الأيام النشطة',
+                  '$daysActive أيام',
+                  Colors.blue,
+                  Icons.calendar_today,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatItem(
+    String label,
+    String value,
+    Color color,
+    IconData icon,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2A2A2A),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 24),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: TextStyle(
+              color: color,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          Text(label, style: TextStyle(color: Colors.grey[400], fontSize: 12)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTaskProgress() {
+    double progress = currentTask.isCompleted ? 100.0 : 70.0;
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A1A1A),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey[800]!),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'تقدم المهمة',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              IconButton(
+                onPressed: () => _showProgressEditDialog(progress),
+                icon: const Icon(Icons.edit, color: Colors.white, size: 20),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          LinearProgressIndicator(
+            value: progress / 100,
+            backgroundColor: Colors.grey[800],
+            valueColor: AlwaysStoppedAnimation<Color>(
+              currentTask.isCompleted ? Colors.green : Colors.orange,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${progress.toInt()}% مكتملة',
+            style: TextStyle(color: Colors.grey[400], fontSize: 14),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _showProgressEditDialog(progress),
+                  icon: const Icon(Icons.trending_up, color: Colors.white),
+                  label: const Text(
+                    'تحديث التقدم',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Colors.white),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showProgressEditDialog(double currentProgress) {
+    double newProgress = currentProgress;
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          backgroundColor: const Color(0xFF1A1A1A),
+          title: const Text(
+            'تحديث تقدم المهمة',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'التقدم الحالي: ${newProgress.toInt()}%',
+                style: const TextStyle(color: Colors.white),
+              ),
+              const SizedBox(height: 20),
+              Slider(
+                value: newProgress,
+                min: 0,
+                max: 100,
+                divisions: 20,
+                activeColor: Colors.blue,
+                inactiveColor: Colors.grey[700],
+                onChanged: (value) {
+                  setState(() {
+                    newProgress = value;
+                  });
                 },
-                icon: Icon(
-                  currentTask.isCompleted ? Icons.undo : Icons.check_circle,
-                ),
-                label: Text(
-                  currentTask.isCompleted ? 'إلغاء الإكمال' : 'تم الإكمال',
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: currentTask.isCompleted
-                      ? Colors.orange
-                      : Colors.green,
-                  foregroundColor: Colors.white,
-                  padding: EdgeInsets.symmetric(vertical: 12),
+              ),
+              const SizedBox(height: 10),
+              LinearProgressIndicator(
+                value: newProgress / 100,
+                backgroundColor: Colors.grey[800],
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  newProgress == 100 ? Colors.green : Colors.orange,
                 ),
               ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('إلغاء'),
             ),
-            SizedBox(width: 12),
-            // زر الحذف
-            ElevatedButton.icon(
+            TextButton(
               onPressed: () {
-                showDialog(
-                  context: context,
-                  builder: (BuildContext context) {
-                    return AlertDialog(
-                      title: const Text('تأكيد الحذف'),
-                      content: Text(
-                        'هل أنت متأكد من حذف المهمة "${currentTask.title}"؟',
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          child: const Text('إلغاء'),
-                        ),
-                        TextButton(
-                          onPressed: () async {
-                            final navigator = Navigator.of(context);
-                            final scaffoldMessenger = ScaffoldMessenger.of(
-                              context,
-                            );
-                            navigator.pop();
-                            final success = await _taskService.deleteTask(
-                              currentTask.id,
-                            );
-                            if (mounted) {
-                              if (success) {
-                                navigator.pop(); // العودة للشاشة السابقة
-                                scaffoldMessenger.showSnackBar(
-                                  const SnackBar(
-                                    content: Text('تم حذف المهمة بنجاح'),
-                                  ),
-                                );
-                              } else {
-                                scaffoldMessenger.showSnackBar(
-                                  const SnackBar(
-                                    content: Text('فشل في حذف المهمة'),
-                                  ),
-                                );
-                              }
-                            }
-                          },
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.red,
-                          ),
-                          child: const Text('حذف'),
-                        ),
-                      ],
-                    );
-                  },
-                );
+                Navigator.pop(context);
+                _updateTaskProgress(newProgress);
               },
-              icon: const Icon(Icons.delete),
-              label: const Text('حذف'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-                foregroundColor: Colors.white,
-                padding: EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-              ),
+              child: const Text('حفظ', style: TextStyle(color: Colors.blue)),
             ),
           ],
         ),
@@ -573,19 +598,100 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
     );
   }
 
-  // دالة تنسيق التاريخ
-  String _formatDate(DateTime date) {
-    final now = DateTime.now();
-    final difference = now.difference(date);
+  void _updateTaskProgress(double progress) {
+    // هنا يمكن إضافة منطق حفظ التقدم في قاعدة البيانات
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('تم تحديث التقدم إلى ${progress.toInt()}%'),
+        backgroundColor: Colors.green,
+      ),
+    );
 
-    if (difference.inDays == 0) {
-      return 'اليوم ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
-    } else if (difference.inDays == 1) {
-      return 'أمس ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
-    } else if (difference.inDays < 7) {
-      return '${difference.inDays} أيام مضت';
-    } else {
-      return '${date.day}/${date.month}/${date.year}';
+    // إذا وصل التقدم إلى 100%، يمكن تمييز المهمة كمكتملة
+    if (progress == 100 && !currentTask.isCompleted) {
+      _toggleTaskCompletion();
     }
+  }
+
+  void _toggleTaskCompletion() async {
+    final success = await _taskController.toggleTaskCompletion(currentTask.id);
+    if (success && mounted) {
+      setState(() {
+        currentTask = currentTask.copyWith(
+          isCompleted: !currentTask.isCompleted,
+        );
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            currentTask.isCompleted
+                ? 'تم تمييز المهمة كمكتملة'
+                : 'تم إلغاء إكمال المهمة',
+          ),
+          backgroundColor: currentTask.isCompleted
+              ? Colors.green
+              : Colors.orange,
+        ),
+      );
+    }
+  }
+
+  void _editTask() async {
+    final updatedTask = await Navigator.push<Task>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => EditTaskScreen(task: currentTask),
+      ),
+    );
+
+    if (updatedTask != null && mounted) {
+      setState(() {
+        currentTask = updatedTask;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم تحديث المهمة بنجاح'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    }
+  }
+
+  void _deleteTask() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1A1A),
+        title: const Text('حذف المهمة', style: TextStyle(color: Colors.white)),
+        content: const Text(
+          'هل أنت متأكد من حذف هذه المهمة؟ لا يمكن التراجع عن هذا الإجراء.',
+          style: TextStyle(color: Colors.white),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () async {
+              final navigator = Navigator.of(context);
+              final scaffoldMessenger = ScaffoldMessenger.of(context);
+              navigator.pop();
+              final success = await _taskController.deleteTask(currentTask.id);
+              if (success && mounted) {
+                navigator.pop(true);
+                scaffoldMessenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('تم حذف المهمة بنجاح'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            },
+            child: const Text('حذف', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
   }
 }

@@ -56,14 +56,10 @@ class _CustomBottomNavigationState extends State<CustomBottomNavigation>
           child: Container(
             margin: const EdgeInsets.fromLTRB(20, 0, 20, 30),
             decoration: BoxDecoration(
-              color: isDark
-                  ? Colors.grey[900]?.withValues(alpha: 0.95)
-                  : Colors.white.withValues(alpha: 0.95),
+              color: const Color(0xFF1A1A1A),
               borderRadius: BorderRadius.circular(25),
               border: Border.all(
-                color: isDark
-                    ? Colors.grey[700]!.withValues(alpha: 0.3)
-                    : Colors.grey[300]!.withValues(alpha: 0.5),
+                color: Colors.grey[800]!.withValues(alpha: 0.5),
                 width: 1,
               ),
               boxShadow: [

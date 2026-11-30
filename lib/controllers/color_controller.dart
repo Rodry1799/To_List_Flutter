@@ -1,40 +1,41 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ColorController extends GetxController {
   static const String _colorKey = 'app_color_scheme';
 
-  // Enhanced color palette with gradients
+  // Enhanced color palette with dark gradients
   final Map<String, List<Color>> _colorGradients = {
-    'أزرق': [const Color(0xFF667eea), const Color(0xFF764ba2)],
-    'أخضر': [const Color(0xFF11998e), const Color(0xFF38ef7d)],
-    'وردي': [const Color(0xFFf093fb), const Color(0xFFF5576c)],
-    'برتقالي': [const Color(0xFFffecd2), const Color(0xFFfcb69f)],
-    'بنفسجي': [const Color(0xFF667eea), const Color(0xFF764ba2)],
-    'أحمر': [const Color(0xFFff9a9e), const Color(0xFFfecfef)],
-    'أصفر': [const Color(0xFFffeaa7), const Color(0xFFfab1a0)],
-    'تركوازي': [const Color(0xFF4facfe), const Color(0xFF00f2fe)],
+    'أسود كلاسيكي': [const Color(0xFF2C2C2C), const Color(0xFF1A1A1A)],
+    'رمادي داكن': [const Color(0xFF424242), const Color(0xFF212121)],
+    'أسود مزرق': [const Color(0xFF263238), const Color(0xFF37474F)],
+    'رمادي فحمي': [const Color(0xFF37474F), const Color(0xFF263238)],
+    'أسود دافئ': [const Color(0xFF3E2723), const Color(0xFF1B0000)],
+    'رمادي بارد': [const Color(0xFF455A64), const Color(0xFF263238)],
+    'أسود أنيق': [const Color(0xFF1E1E1E), const Color(0xFF000000)],
+    'رمادي معدني': [const Color(0xFF616161), const Color(0xFF424242)],
   };
 
   // Primary colors for each scheme
   final Map<String, Color> _primaryColors = {
-    'أزرق': const Color(0xFF2196F3),
-    'أخضر': const Color(0xFF4CAF50),
-    'وردي': const Color(0xFFE91E63),
-    'برتقالي': const Color(0xFFFF9800),
-    'بنفسجي': const Color(0xFF9C27B0),
-    'أحمر': const Color(0xFFF44336),
-    'أصفر': const Color(0xFFFFC107),
-    'تركوازي': const Color(0xFF00BCD4),
+    'أسود كلاسيكي': const Color(0xFF2C2C2C),
+    'رمادي داكن': const Color(0xFF424242),
+    'أسود مزرق': const Color(0xFF263238),
+    'رمادي فحمي': const Color(0xFF37474F),
+    'أسود دافئ': const Color(0xFF3E2723),
+    'رمادي بارد': const Color(0xFF455A64),
+    'أسود أنيق': const Color(0xFF1E1E1E),
+    'رمادي معدني': const Color(0xFF616161),
   };
 
   // Reactive variables
-  var selectedColorName = 'أزرق'.obs;
-  var primaryColor = const Color(0xFF2196F3).obs;
+  var selectedColorName = 'أسود كلاسيكي'.obs;
+  var primaryColor = const Color(0xFF2C2C2C).obs;
   var selectedGradient = <Color>[
-    const Color(0xFF667eea),
-    const Color(0xFF764ba2),
+    const Color(0xFF2C2C2C),
+    const Color(0xFF1A1A1A),
   ].obs;
 
   @override
@@ -99,45 +100,52 @@ class ColorController extends GetxController {
 
   // Reset to default color
   Future<void> resetToDefault() async {
-    await changeColorScheme('أزرق');
+    await changeColorScheme('أسود كلاسيكي');
   }
 
   // Get theme data based on current color
   ThemeData getThemeData({bool isDark = false}) {
-    final ColorScheme colorScheme = isDark
-        ? ColorScheme.dark(
-            primary: primaryColor.value,
-            secondary: selectedGradient[1],
-            surface: const Color(0xFF1E1E1E),
-          )
-        : ColorScheme.light(
-            primary: primaryColor.value,
-            secondary: selectedGradient[1],
-          );
+    // Force dark theme with black/grey colors
+    final ColorScheme colorScheme = ColorScheme.dark(
+      primary: primaryColor.value,
+      secondary: selectedGradient[1],
+      surface: const Color(0xFF1A1A1A),
+      onPrimary: Colors.white,
+      onSecondary: Colors.white,
+      onSurface: Colors.white,
+      brightness: Brightness.dark,
+    );
 
     return ThemeData(
-      brightness: isDark ? Brightness.dark : Brightness.light,
-      scaffoldBackgroundColor: isDark
-          ? const Color(0xFF121212)
-          : const Color(0xFFF5F7FA),
+      brightness: Brightness.dark,
+      scaffoldBackgroundColor: const Color(0xFF000000),
       primaryColor: primaryColor.value,
       colorScheme: colorScheme,
       appBarTheme: AppBarTheme(
-        backgroundColor: Colors.transparent,
+        backgroundColor: const Color(0xFF1A1A1A),
         elevation: 0,
-        iconTheme: IconThemeData(color: isDark ? Colors.white : Colors.black),
-        titleTextStyle: TextStyle(
-          color: isDark ? Colors.white : Colors.black,
+        iconTheme: const IconThemeData(color: Colors.white),
+        titleTextStyle: const TextStyle(
+          color: Colors.white,
           fontSize: 18,
           fontWeight: FontWeight.w600,
         ),
+        systemOverlayStyle: const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.light,
+        ),
       ),
-      iconTheme: IconThemeData(
-        color: isDark ? Colors.white70 : Colors.black87,
-        size: 24.0,
+      iconTheme: const IconThemeData(color: Colors.white70, size: 24.0),
+      unselectedWidgetColor: Colors.grey[400],
+      cardColor: const Color(0xFF1A1A1A),
+      dividerColor: Colors.grey[800],
+      textTheme: const TextTheme(
+        bodyLarge: TextStyle(color: Colors.white),
+        bodyMedium: TextStyle(color: Colors.white),
+        titleLarge: TextStyle(color: Colors.white),
+        titleMedium: TextStyle(color: Colors.white),
+        titleSmall: TextStyle(color: Colors.white),
       ),
-      unselectedWidgetColor: isDark ? Colors.grey[400] : Colors.grey[600],
-      cardColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: primaryColor.value,
@@ -153,6 +161,29 @@ class ColorController extends GetxController {
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: primaryColor.value,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xFF2A2A2A),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: Colors.grey[600]!),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: Colors.grey[600]!),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: primaryColor.value),
+        ),
+        labelStyle: const TextStyle(color: Colors.white70),
+        hintStyle: TextStyle(color: Colors.grey[500]),
+      ),
+      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+        backgroundColor: Color(0xFF1A1A1A),
+        selectedItemColor: Colors.white,
+        unselectedItemColor: Colors.grey,
       ),
     );
   }

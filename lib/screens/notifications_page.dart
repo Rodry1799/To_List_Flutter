@@ -98,14 +98,9 @@ class _NotificationsPageState extends State<NotificationsPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFF000000),
       body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.blue[50]!, Colors.white, Colors.purple[50]!],
-          ),
-        ),
+        decoration: const BoxDecoration(color: Color(0xFF000000)),
         child: CustomScrollView(
           slivers: [
             _buildAnimatedAppBar(),
@@ -139,13 +134,7 @@ class _NotificationsPageState extends State<NotificationsPage>
       elevation: 0,
       flexibleSpace: FlexibleSpaceBar(
         background: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Colors.blue[600]!, Colors.purple[600]!],
-            ),
-          ),
+          decoration: const BoxDecoration(color: Color(0xFF1A1A1A)),
           child: SafeArea(
             child: Padding(
               padding: EdgeInsets.all(16),
@@ -267,15 +256,9 @@ class _NotificationsPageState extends State<NotificationsPage>
     return Container(
       padding: EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: const Color(0xFF1A1A1A),
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 10,
-            offset: Offset(0, 5),
-          ),
-        ],
+        border: Border.all(color: Colors.grey[800]!, width: 1),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -328,7 +311,7 @@ class _NotificationsPageState extends State<NotificationsPage>
             color: color,
           ),
         ),
-        Text(label, style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+        Text(label, style: TextStyle(fontSize: 12, color: Colors.grey[400])),
       ],
     );
   }
@@ -348,7 +331,7 @@ class _NotificationsPageState extends State<NotificationsPage>
                 SizedBox(height: 16),
                 Text(
                   'جاري تحميل الإشعارات...',
-                  style: TextStyle(color: Colors.grey[600], fontSize: 16),
+                  style: TextStyle(color: Colors.grey[400], fontSize: 16),
                 ),
               ],
             ),

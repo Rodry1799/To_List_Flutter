@@ -1,92 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:to_list/models/task_model.dart';
-import 'package:to_list/services/task_service.dart';
-import 'package:to_list/widgets/animated_empty_state.dart';
-import 'package:to_list/providers/color_provider.dart';
+import 'package:get/get.dart';
+import 'package:to_list/controllers/task_controller.dart';
 import 'package:to_list/l10n/app_localizations.dart';
+import 'package:to_list/models/task_model.dart';
+import 'package:to_list/widgets/animated_empty_state.dart';
 import 'tasks/task_details_screen.dart';
 
-class FavoritesScreen extends StatefulWidget {
+class FavoritesScreen extends StatelessWidget {
   const FavoritesScreen({super.key});
-
-  @override
-  State<FavoritesScreen> createState() => _FavoritesScreenState();
-}
-
-class _FavoritesScreenState extends State<FavoritesScreen>
-    with WidgetsBindingObserver {
-  List<Task> _favoriteTasks = [];
-  bool _isLoading = true;
-  final TaskService _taskService = TaskService.instance;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _loadFavoriteTasks();
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      // إعادة تحميل المفضلة عند العودة للتطبيق
-      _loadFavoriteTasks();
-    }
-  }
-
-  Future<void> _loadFavoriteTasks() async {
-    setState(() {
-      _isLoading = true;
-    });
-
-    try {
-      final tasks = await _taskService.getFavoriteTasks();
-      debugPrint('المهام المفضلة المحملة: ${tasks.length}');
-      for (var task in tasks) {
-        debugPrint(
-          'مهمة مفضلة: ${task.title} - isFavorite: ${task.isFavorite}',
-        );
-      }
-      setState(() {
-        _favoriteTasks = tasks;
-        _isLoading = false;
-      });
-    } catch (e) {
-      setState(() {
-        _isLoading = false;
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('خطأ في تحميل المفضلة: $e')));
-      }
-    }
-  }
-
-  Future<void> _toggleFavorite(String taskId) async {
-    final success = await _taskService.toggleTaskFavorite(taskId);
-    if (success) {
-      await _loadFavoriteTasks();
-    }
-  }
-
-  Future<void> _toggleTaskCompletion(String taskId) async {
-    final success = await _taskService.toggleTaskCompletion(taskId);
-    if (success) {
-      await _loadFavoriteTasks();
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     final localizations = AppLocalizations.of(context)!;
+    final taskController = Get.find<TaskController>();
 
     return Scaffold(
       appBar: AppBar(
@@ -97,45 +23,50 @@ class _FavoritesScreenState extends State<FavoritesScreen>
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _favoriteTasks.isEmpty
-          ? Consumer<ColorProvider>(
-              builder: (context, colorProvider, child) {
-                return AnimatedEmptyState(
-                  icon: Icons.favorite_border,
-                  title: 'لا توجد مهام مفضلة',
-                  subtitle:
-                      'اسحب المهام لليمين لإضافتها للمفضلة\nأو اضغط على أيقونة القلب ❤️',
-                  iconColor: Colors.pink,
-                  buttonText: 'إضافة مهمة جديدة',
-                  onButtonPressed: () {
-                    Navigator.pushNamed(context, '/create_task');
-                  },
-                );
-              },
-            )
-          : RefreshIndicator(
-              onRefresh: _loadFavoriteTasks,
-              child: ListView.builder(
-                padding: const EdgeInsets.all(16.0),
-                itemCount: _favoriteTasks.length,
-                itemBuilder: (context, index) {
-                  final task = _favoriteTasks[index];
-                  return FavoriteTaskItem(
-                    task: task,
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => TaskDetailsScreen(task: task),
-                      ),
-                    ),
-                    onToggleFavorite: () => _toggleFavorite(task.id),
-                    onToggleCompletion: () => _toggleTaskCompletion(task.id),
-                  );
-                },
-              ),
-            ),
+      body: Obx(() {
+        if (taskController.isLoading.value && taskController.tasks.isEmpty) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        final favoriteTasks = taskController.favoriteTasks;
+        if (favoriteTasks.isEmpty) {
+          return AnimatedEmptyState(
+            icon: Icons.favorite_border,
+            title: 'لا توجد مهام مفضلة',
+            subtitle:
+                'اسحب المهام لليمين لإضافتها للمفضلة\nأو اضغط على أيقونة القلب ❤️',
+            iconColor: Colors.pink,
+            buttonText: 'إضافة مهمة جديدة',
+            onButtonPressed: () {
+              Navigator.pushNamed(context, '/create_task');
+            },
+          );
+        }
+
+        return RefreshIndicator(
+          onRefresh: taskController.loadTasks,
+          child: ListView.builder(
+            padding: const EdgeInsets.all(16.0),
+            itemCount: favoriteTasks.length,
+            itemBuilder: (context, index) {
+              final task = favoriteTasks[index];
+              return FavoriteTaskItem(
+                task: task,
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => TaskDetailsScreen(task: task),
+                  ),
+                ),
+                onToggleFavorite: () =>
+                    taskController.toggleTaskFavorite(task.id),
+                onToggleCompletion: () =>
+                    taskController.toggleTaskCompletion(task.id),
+              );
+            },
+          ),
+        );
+      }),
     );
   }
 }

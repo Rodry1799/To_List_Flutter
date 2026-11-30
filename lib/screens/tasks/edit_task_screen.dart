@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:intl/intl.dart';
+import 'package:to_list/controllers/task_controller.dart';
 import 'package:to_list/models/task_model.dart';
-import 'package:to_list/services/task_service.dart';
 
 class EditTaskScreen extends StatefulWidget {
   final Task task;
@@ -17,7 +18,7 @@ class _EditTaskScreenState extends State<EditTaskScreen> {
   late TextEditingController _descriptionController;
   late IconData? _selectedIcon;
   late TimeOfDay? _selectedTime;
-  final TaskService _taskService = TaskService.instance;
+  final TaskController _taskController = Get.find<TaskController>();
 
   // Predefined icons for the user to choose from
   final Map<String, IconData> _taskIcons = {
@@ -309,7 +310,7 @@ class _EditTaskScreenState extends State<EditTaskScreen> {
               // 3. Save the updated task
               final scaffoldMessenger = ScaffoldMessenger.of(context);
               final navigator = Navigator.of(context);
-              final success = await _taskService.updateTask(updatedTask);
+              final success = await _taskController.updateTask(updatedTask);
 
               if (mounted) {
                 if (success) {

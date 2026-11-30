@@ -9,6 +9,7 @@ import 'package:to_list/screens/profile/support_page.dart';
 import 'package:to_list/screens/profile/edit_profile_screen.dart';
 import 'package:to_list/screens/profile/change_password_screen.dart';
 import 'package:to_list/screens/auth/login_screen.dart';
+import 'package:to_list/utils/app_colors.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -123,15 +124,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: colorController.selectedGradient
-                      .map((color) => color.withValues(alpha: 0.1))
+                      .map((color) => color.withValues(alpha: 0.15))
                       .toList(),
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                 ),
-                borderRadius: BorderRadius.circular(15),
+                borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                   color: colorController.primaryColor.value.withValues(
-                    alpha: 0.2,
+                    alpha: 0.3,
                   ),
                 ),
+                boxShadow: [
+                  BoxShadow(
+                    color: colorController.primaryColor.value.withValues(
+                      alpha: 0.1,
+                    ),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -139,17 +151,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   _buildStatItem(
                     'المهام المكتملة',
                     '${profileController.completedTasksCount.value}',
-                    Icons.check_circle,
+                    Icons.check_circle_rounded,
                   ),
                   _buildStatItem(
                     'المهام المعلقة',
                     '${profileController.pendingTasksCount.value}',
-                    Icons.pending,
+                    Icons.pending_rounded,
                   ),
                   _buildStatItem(
                     'الإنجازات',
                     '${profileController.achievementsCount.value}',
-                    Icons.star,
+                    Icons.star_rounded,
                   ),
                 ],
               ),
@@ -160,15 +172,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
             // شريط التقدم
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 20),
-              padding: const EdgeInsets.all(15),
+              padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
+                color: AppColors.card,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
+                    color: Colors.black.withValues(alpha: 0.1),
                     blurRadius: 10,
-                    offset: const Offset(0, 2),
+                    offset: const Offset(0, 4),
                   ),
                 ],
               ),
@@ -183,7 +196,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
-                          color: Colors.grey[800],
+                          color: AppColors.textPrimary,
                         ),
                       ),
                       Row(
@@ -210,7 +223,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               );
                             },
                             child: Icon(
-                              Icons.refresh,
+                              Icons.refresh_rounded,
                               size: 20,
                               color: colorController.primaryColor.value,
                             ),
@@ -219,21 +232,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  LinearProgressIndicator(
-                    value: profileController.completionRate / 100,
-                    backgroundColor: Colors.grey[200],
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      colorController.primaryColor.value,
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: LinearProgressIndicator(
+                      value: profileController.completionRate / 100,
+                      backgroundColor: colorController.primaryColor.value
+                          .withValues(alpha: 0.1),
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        colorController.primaryColor.value,
+                      ),
+                      minHeight: 10,
                     ),
-                    minHeight: 8,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   Text(
                     profileController.motivationalMessage,
                     style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.grey[600],
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
                       fontStyle: FontStyle.italic,
                     ),
                   ),
@@ -476,48 +493,62 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required VoidCallback onTap,
   }) {
     return Container(
-      // أو Card لعرض أفضل
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: Theme.of(context).brightness == Brightness.light
-            ? [
-                BoxShadow(
-                  color: Colors.grey.withValues(alpha: 0.08),
-                  spreadRadius: 1,
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ]
-            : null,
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: iconColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(10),
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 8,
+            offset: const Offset(0, 4),
           ),
-          child: Icon(icon, color: iconColor, size: 20),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: iconColor.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(icon, color: iconColor, size: 22),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (hasSwitch)
+                  Switch(
+                    value: switchValue,
+                    onChanged: (value) {},
+                    activeColor: Theme.of(context).primaryColor,
+                  )
+                else
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    color: AppColors.textSecondary.withValues(alpha: 0.5),
+                    size: 16,
+                  ),
+              ],
+            ),
+          ),
         ),
-        title: Text(title, style: Theme.of(context).textTheme.titleMedium),
-        trailing: hasSwitch
-            ? Switch(
-                value: switchValue,
-                onChanged: (value) {},
-                activeColor: Theme.of(context).primaryColor,
-              )
-            : Icon(
-                Icons.arrow_forward_ios,
-                color: Theme.of(
-                  context,
-                ).iconTheme.color?.withValues(alpha: 0.5),
-                size: 16,
-              ),
-        onTap: onTap,
       ),
     );
   }

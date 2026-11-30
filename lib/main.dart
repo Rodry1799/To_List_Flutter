@@ -11,6 +11,8 @@ import 'package:to_list/controllers/language_controller.dart';
 import 'package:to_list/controllers/auth_controller.dart';
 import 'package:to_list/controllers/notification_controller.dart';
 import 'package:to_list/controllers/profile_controller.dart';
+import 'package:to_list/controllers/task_controller.dart';
+import 'package:to_list/database/database_helper.dart';
 import 'package:to_list/l10n/app_localizations.dart';
 import 'package:to_list/screens/auth/splash_screen.dart';
 import 'package:to_list/utils/performance_utils.dart';
@@ -19,6 +21,10 @@ void main() async {
   // Ensure Flutter binding is initialized
   WidgetsFlutterBinding.ensureInitialized();
 
+  // تهيئة قاعدة البيانات المحلية والترحيل إن وجد
+  DatabaseHelper.ensureInitialized();
+  await DatabaseHelper.instance.database;
+
   // تهيئة Controllers قبل تشغيل التطبيق
   Get.lazyPut<ColorController>(() => ColorController(), fenix: true);
   Get.lazyPut<ThemeController>(() => ThemeController(), fenix: true);
@@ -26,6 +32,7 @@ void main() async {
   Get.lazyPut<AuthController>(() => AuthController(), fenix: true);
   Get.put<NotificationController>(NotificationController());
   Get.lazyPut<ProfileController>(() => ProfileController(), fenix: true);
+  Get.lazyPut<TaskController>(() => TaskController(), fenix: true);
 
   // تحسين الأداء والسرعة
   PerformanceUtils.optimizePerformance();

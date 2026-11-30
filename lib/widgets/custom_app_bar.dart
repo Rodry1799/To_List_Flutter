@@ -1,6 +1,8 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:to_list/controllers/notification_controller.dart';
+import 'package:to_list/utils/app_colors.dart';
 
 class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String title;
@@ -22,14 +24,16 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Colors.blue.shade50, Colors.white, Colors.blue.shade50],
-        ),
+        color: AppColors.background.withValues(alpha: 0.95),
         borderRadius: const BorderRadius.only(
           bottomLeft: Radius.circular(30),
           bottomRight: Radius.circular(30),
+        ),
+        border: Border(
+          bottom: BorderSide(
+            color: Colors.white.withValues(alpha: 0.05),
+            width: 1,
+          ),
         ),
       ),
       child: SafeArea(
@@ -38,27 +42,23 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // الصف العلوي - العنوان والأيقونات
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  // أيقونة القائمة أو الرجوع
+                  // Menu/Back Button
                   Container(
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.8),
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.1),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
+                      color: AppColors.surface.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.1),
+                      ),
                     ),
                     child: IconButton(
                       icon: Icon(
-                        showBackButton ? Icons.arrow_back_ios : Icons.menu,
-                        color: Colors.black87,
+                        showBackButton ? Icons.arrow_back_ios_new : Icons.menu,
+                        color: AppColors.textPrimary,
+                        size: 20,
                       ),
                       onPressed: showBackButton
                           ? () => Navigator.of(context).pop()
@@ -67,39 +67,35 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
                     ),
                   ),
 
-                  // العنوان
+                  // Title
                   Text(
                     title,
                     style: const TextStyle(
-                      fontSize: 24,
+                      fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: Colors.black87,
+                      color: AppColors.textPrimary,
+                      letterSpacing: 0.5,
                     ),
                   ),
 
-                  // أيقونة الإشعارات
+                  // Notification Button
                   if (showNotificationButton)
                     Container(
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.8),
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.1),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
+                        color: AppColors.surface.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.1),
+                        ),
                       ),
                       child: IconButton(
                         icon: Stack(
                           children: [
-                            Icon(
+                            const Icon(
                               Icons.notifications_outlined,
                               size: 24,
-                              color: Colors.black87,
+                              color: AppColors.textPrimary,
                             ),
-                            // عرض عدد الإشعارات غير المقروءة
                             if (Get.isRegistered<NotificationController>())
                               Obx(() {
                                 final controller =
@@ -109,23 +105,14 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
                                     right: 0,
                                     top: 0,
                                     child: Container(
-                                      padding: const EdgeInsets.all(2),
-                                      decoration: BoxDecoration(
-                                        color: Colors.red,
-                                        borderRadius: BorderRadius.circular(8),
+                                      padding: const EdgeInsets.all(4),
+                                      decoration: const BoxDecoration(
+                                        color: AppColors.error,
+                                        shape: BoxShape.circle,
                                       ),
                                       constraints: const BoxConstraints(
-                                        minWidth: 16,
-                                        minHeight: 16,
-                                      ),
-                                      child: Text(
-                                        '${controller.unreadCount.value}',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                        textAlign: TextAlign.center,
+                                        minWidth: 8,
+                                        minHeight: 8,
                                       ),
                                     ),
                                   );
@@ -138,7 +125,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
                       ),
                     )
                   else
-                    const SizedBox(width: 48), // مساحة فارغة للتوازن
+                    const SizedBox(width: 48),
                 ],
               ),
             ],

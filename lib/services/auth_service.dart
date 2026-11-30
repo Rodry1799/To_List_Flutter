@@ -1,13 +1,15 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:to_list/database/database_helper.dart';
 import 'package:to_list/models/user_model.dart';
 
 class AuthService {
-  static const String _usersKey = 'users';
   static const String _currentUserKey = 'current_user';
   static const String _isLoggedInKey = 'is_logged_in';
   static AuthService? _instance;
+  final DatabaseHelper _dbHelper = DatabaseHelper.instance;
 
   AuthService._internal();
 
@@ -18,7 +20,6 @@ class AuthService {
 
   // تشفير كلمة المرور (تشفير بسيط للاستخدام المحلي)
   String _hashPassword(String password) {
-    // تشفير بسيط باستخدام base64 مع salt
     final salt = 'to_list_app_salt_2024';
     final combined = password + salt;
     return base64Encode(utf8.encode(combined));
@@ -37,29 +38,35 @@ class AuthService {
     required String fullName,
   }) async {
     try {
-      // التحقق من وجود المستخدم
-      final existingUser = await _getUserByUsernameOrEmail(username, email);
+      final normalizedUsername = username.toLowerCase().trim();
+      final normalizedEmail = email.toLowerCase().trim();
+
+      final existingUser = await _getUserByUsernameOrEmail(
+        normalizedUsername,
+        normalizedEmail,
+      );
       if (existingUser != null) {
         return {
           'success': false,
-          'message': existingUser.username == username
+          'message': existingUser.username == normalizedUsername
               ? 'اسم المستخدم موجود بالفعل'
               : 'البريد الإلكتروني مستخدم بالفعل',
         };
       }
 
-      // إنشاء مستخدم جديد
       final user = User(
-        username: username.toLowerCase().trim(),
-        email: email.toLowerCase().trim(),
+        username: normalizedUsername,
+        email: normalizedEmail,
         password: _hashPassword(password),
         fullName: fullName.trim(),
       );
 
-      // حفظ المستخدم
-      final users = await _getAllUsers();
-      users.add(user);
-      await _saveUsers(users);
+      final db = await _dbHelper.database;
+      await db.insert(
+        'users',
+        DatabaseHelper.userToDbMap(user),
+        conflictAlgorithm: ConflictAlgorithm.abort,
+      );
 
       debugPrint('تم تسجيل مستخدم جديد: ${user.username}');
 
@@ -80,9 +87,10 @@ class AuthService {
     required String password,
   }) async {
     try {
+      final normalizedInput = usernameOrEmail.toLowerCase().trim();
       final user = await _getUserByUsernameOrEmail(
-        usernameOrEmail.toLowerCase().trim(),
-        usernameOrEmail.toLowerCase().trim(),
+        normalizedInput,
+        normalizedInput,
       );
 
       if (user == null) {
@@ -164,57 +172,35 @@ class AuthService {
     }
   }
 
-  // الحصول على جميع المستخدمين
-  Future<List<User>> _getAllUsers() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final usersString = prefs.getString(_usersKey);
-
-      if (usersString == null) return [];
-
-      final usersJson = jsonDecode(usersString) as List;
-      return usersJson.map((userMap) => User.fromMap(userMap)).toList();
-    } catch (e) {
-      debugPrint('خطأ في قراءة المستخدمين: $e');
-      return [];
-    }
-  }
-
-  // حفظ المستخدمين
-  Future<bool> _saveUsers(List<User> users) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final usersJson = users.map((user) => user.toMap()).toList();
-      await prefs.setString(_usersKey, jsonEncode(usersJson));
-      return true;
-    } catch (e) {
-      debugPrint('خطأ في حفظ المستخدمين: $e');
-      return false;
-    }
-  }
-
-  // البحث عن مستخدم بالاسم أو البريد الإلكتروني
+  // البحث عن مستخدم بالاسم أو البريد الإلكتروني عبر SQL
   Future<User?> _getUserByUsernameOrEmail(String username, String email) async {
-    final users = await _getAllUsers();
     try {
-      return users.firstWhere(
-        (user) => user.username == username || user.email == email,
+      final db = await _dbHelper.database;
+      final rows = await db.query(
+        'users',
+        where: 'username = ? OR email = ?',
+        whereArgs: [username, email],
+        limit: 1,
       );
+      if (rows.isEmpty) return null;
+      return DatabaseHelper.userFromDbMap(rows.first);
     } catch (e) {
+      debugPrint('خطأ في البحث عن المستخدم: $e');
       return null;
     }
   }
 
-  // تحديث مستخدم
+  // تحديث مستخدم في SQLite
   Future<bool> _updateUser(User updatedUser) async {
     try {
-      final users = await _getAllUsers();
-      final index = users.indexWhere((user) => user.id == updatedUser.id);
-
-      if (index == -1) return false;
-
-      users[index] = updatedUser;
-      return await _saveUsers(users);
+      final db = await _dbHelper.database;
+      final count = await db.update(
+        'users',
+        DatabaseHelper.userToDbMap(updatedUser),
+        where: 'id = ?',
+        whereArgs: [updatedUser.id],
+      );
+      return count > 0;
     } catch (e) {
       debugPrint('خطأ في تحديث المستخدم: $e');
       return false;
@@ -239,7 +225,6 @@ class AuthService {
 
       final success = await _updateUser(updatedUser);
       if (success) {
-        // تحديث المستخدم الحالي في التخزين المحلي
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString(_currentUserKey, jsonEncode(updatedUser.toMap()));
 
@@ -278,7 +263,6 @@ class AuthService {
 
       final success = await _updateUser(updatedUser);
       if (success) {
-        // تحديث المستخدم الحالي في التخزين المحلي
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString(_currentUserKey, jsonEncode(updatedUser.toMap()));
 

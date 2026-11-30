@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:get/get.dart';
 import 'package:to_list/controllers/color_controller.dart';
+import 'package:to_list/controllers/task_controller.dart';
 import 'package:to_list/models/task_model.dart';
-import 'package:to_list/services/task_service.dart';
 
 class EnhancedCreateTaskScreen extends StatefulWidget {
   const EnhancedCreateTaskScreen({super.key});
@@ -125,7 +125,7 @@ class _EnhancedCreateTaskScreenState extends State<EnhancedCreateTaskScreen>
     final colorController = Get.find<ColorController>();
     return Obx(() {
       return Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: const Color(0xFF000000),
         body: Form(
           key: _formKey,
           child: CustomScrollView(
@@ -314,7 +314,7 @@ class _EnhancedCreateTaskScreenState extends State<EnhancedCreateTaskScreen>
       style: const TextStyle(
         fontSize: 20,
         fontWeight: FontWeight.bold,
-        color: Color(0xFF2D3748),
+        color: Colors.white,
       ),
     );
   }
@@ -334,7 +334,7 @@ class _EnhancedCreateTaskScreenState extends State<EnhancedCreateTaskScreen>
           style: const TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF4A5568),
+            color: Colors.white,
           ),
         ),
         const SizedBox(height: 8),
@@ -342,24 +342,19 @@ class _EnhancedCreateTaskScreenState extends State<EnhancedCreateTaskScreen>
           controller: controller,
           validator: validator,
           maxLines: maxLines,
-          style: const TextStyle(
-            color: Colors.black87, // إصلاح لون النص
-            fontSize: 16,
-          ),
+          style: const TextStyle(color: Colors.white, fontSize: 16),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: TextStyle(
-              color: Colors.grey[600], // إصلاح لون النص التوضيحي
-            ),
+            hintStyle: TextStyle(color: Colors.grey[400]),
             filled: true,
-            fillColor: Colors.white,
+            fillColor: const Color(0xFF2A2A2A),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
               borderSide: BorderSide.none,
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(color: Colors.grey[200]!),
+              borderSide: BorderSide(color: Colors.grey[600]!),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
@@ -387,7 +382,7 @@ class _EnhancedCreateTaskScreenState extends State<EnhancedCreateTaskScreen>
           style: const TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF4A5568),
+            color: Colors.white,
           ),
         ),
         const SizedBox(height: 8),
@@ -465,9 +460,7 @@ class _EnhancedCreateTaskScreenState extends State<EnhancedCreateTaskScreen>
   void _createTask() async {
     if (_formKey.currentState!.validate()) {
       if (_selectedTime == null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(
+        ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: const Text('يرجى اختيار وقت للمهمة'),
             backgroundColor: Colors.orange,
@@ -487,9 +480,9 @@ class _EnhancedCreateTaskScreenState extends State<EnhancedCreateTaskScreen>
           isCompleted: false,
         );
 
-        // حفظ المهمة في TaskService
-        final taskService = TaskService.instance;
-        await taskService.addTask(task);
+        // حفظ المهمة في TaskController
+        final taskController = Get.find<TaskController>();
+        await taskController.createTask(task);
 
         // إظهار رسالة نجاح
         if (mounted) {
@@ -549,7 +542,7 @@ class _EnhancedCreateTaskScreenState extends State<EnhancedCreateTaskScreen>
         return Container(
           height: MediaQuery.of(context).size.height * 0.7,
           decoration: const BoxDecoration(
-            color: Colors.white,
+            color: Color(0xFF1A1A1A),
             borderRadius: BorderRadius.only(
               topLeft: Radius.circular(24),
               topRight: Radius.circular(24),
@@ -572,7 +565,7 @@ class _EnhancedCreateTaskScreenState extends State<EnhancedCreateTaskScreen>
                 style: TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF2D3748),
+                  color: Colors.white,
                 ),
               ),
               const SizedBox(height: 20),

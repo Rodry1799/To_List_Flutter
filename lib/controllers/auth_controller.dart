@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/user_model.dart';
 
 class AuthController extends GetxController {
   static const String _isLoggedInKey = 'is_logged_in';
@@ -12,6 +13,7 @@ class AuthController extends GetxController {
   var isLoading = true.obs;
   var userName = ''.obs;
   var userEmail = ''.obs;
+  var currentUser = Rxn<User>();
 
   @override
   void onInit() {
@@ -62,6 +64,14 @@ class AuthController extends GetxController {
         isLoggedIn.value = true;
         userEmail.value = email;
         userName.value = name ?? email.split('@')[0];
+
+        // Create and set current user
+        currentUser.value = User(
+          username: userName.value,
+          email: email,
+          password: password, // في التطبيق الحقيقي، لا نحفظ كلمة المرور
+          fullName: name ?? userName.value,
+        );
 
         debugPrint('تم تسجيل الدخول بنجاح: $email');
 
@@ -191,6 +201,7 @@ class AuthController extends GetxController {
       isLoggedIn.value = false;
       userName.value = '';
       userEmail.value = '';
+      currentUser.value = null;
 
       debugPrint('تم تسجيل الخروج بنجاح');
 
