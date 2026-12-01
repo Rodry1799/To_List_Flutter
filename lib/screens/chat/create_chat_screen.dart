@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../controllers/chat_controller.dart';
+import '../../utils/app_colors.dart';
 
 class CreateChatScreen extends StatefulWidget {
   const CreateChatScreen({super.key});
@@ -59,31 +60,35 @@ class _CreateChatScreenState extends State<CreateChatScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF000000),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1A1A1A),
+        backgroundColor: AppColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: Colors.white),
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: AppColors.textPrimary,
+            size: 20,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         title: const Text(
           'محادثة جديدة',
           style: TextStyle(
-            color: Colors.white,
-            fontSize: 20,
+            color: AppColors.textPrimary,
+            fontSize: 19,
             fontWeight: FontWeight.bold,
           ),
         ),
         centerTitle: true,
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: Colors.blue,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.grey[400],
+          indicatorColor: AppColors.primary,
+          labelColor: AppColors.textPrimary,
+          unselectedLabelColor: AppColors.textSecondary,
           tabs: const [
-            Tab(icon: Icon(Icons.person), text: 'دردشة خاصة'),
-            Tab(icon: Icon(Icons.group), text: 'مجموعة'),
+            Tab(icon: Icon(Icons.person_rounded), text: 'دردشة خاصة'),
+            Tab(icon: Icon(Icons.group_rounded), text: 'مجموعة'),
           ],
         ),
       ),
@@ -276,19 +281,20 @@ class _CreateChatScreenState extends State<CreateChatScreen>
         const SizedBox(height: 8),
         Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF1A1A1A),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.grey[800]!),
+            color: AppColors.card,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
           ),
           child: TextField(
             controller: controller,
             keyboardType: keyboardType,
             maxLength: maxLength,
-            style: const TextStyle(color: Colors.white),
+            style: const TextStyle(color: AppColors.textPrimary),
+            cursorColor: AppColors.primary,
             decoration: InputDecoration(
               hintText: hint,
-              hintStyle: TextStyle(color: Colors.grey[400]),
-              prefixIcon: Icon(icon, color: Colors.grey[400]),
+              hintStyle: const TextStyle(color: AppColors.textSecondary),
+              prefixIcon: Icon(icon, color: AppColors.textSecondary),
               border: InputBorder.none,
               contentPadding: const EdgeInsets.all(16),
               counterText: '',
@@ -328,10 +334,10 @@ class _CreateChatScreenState extends State<CreateChatScreen>
           ),
         ),
         style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.blue,
+          backgroundColor: AppColors.primary,
           padding: const EdgeInsets.symmetric(vertical: 16),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
         ),
       ),

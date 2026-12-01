@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:to_list/models/task_model.dart';
-import 'package:to_list/services/task_service.dart';
+import 'package:to_list/controllers/task_controller.dart';
 import 'package:to_list/controllers/auth_controller.dart';
 import 'package:to_list/l10n/app_localizations.dart';
 import 'package:to_list/screens/tasks/enhanced_create_task.dart';
@@ -10,6 +10,7 @@ import 'package:to_list/screens/tasks/task_details_screen.dart';
 import 'package:to_list/widgets/swipeable_task_item.dart';
 import 'package:to_list/widgets/animated_empty_state.dart';
 import 'package:to_list/controllers/color_controller.dart';
+import 'package:to_list/utils/app_colors.dart';
 
 class UpcomingTasksScreen extends StatefulWidget {
   const UpcomingTasksScreen({super.key});
@@ -19,46 +20,18 @@ class UpcomingTasksScreen extends StatefulWidget {
 }
 
 class _UpcomingTasksScreenState extends State<UpcomingTasksScreen> {
-  final TaskService _taskService = TaskService.instance;
-  List<Task> _allTasks = [];
-  List<Task> _filteredTasks = [];
-  bool _isLoading = true;
+  final TaskController _taskController = Get.find<TaskController>();
   String _selectedFilter = 'all';
 
   @override
   void initState() {
     super.initState();
-    _loadTasks();
+    _taskController.loadTasks();
   }
 
-  Future<void> _loadTasks() async {
-    setState(() {
-      _isLoading = true;
-    });
+  List<Task> _getFilteredTasks(List<Task> allTasks) {
+    List<Task> filtered = List<Task>.from(allTasks);
 
-    try {
-      final tasks = await _taskService.getAllTasks();
-      setState(() {
-        _allTasks = tasks;
-        _filterTasks();
-        _isLoading = false;
-      });
-    } catch (e) {
-      setState(() {
-        _isLoading = false;
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('خطأ في تحميل المهام: $e')));
-      }
-    }
-  }
-
-  void _filterTasks() {
-    List<Task> filtered = _allTasks;
-
-    // Filter by completion status
     switch (_selectedFilter) {
       case 'pending':
         filtered = filtered.where((task) => !task.isCompleted).toList();
@@ -71,40 +44,27 @@ class _UpcomingTasksScreenState extends State<UpcomingTasksScreen> {
         break;
     }
 
-    // Sort by creation date (newest first)
     filtered.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-
-    setState(() {
-      _filteredTasks = filtered;
-    });
+    return filtered;
   }
 
   Future<void> _toggleTaskCompletion(String taskId) async {
-    final success = await _taskService.toggleTaskCompletion(taskId);
-    if (success) {
-      await _loadTasks();
-    }
+    await _taskController.toggleTaskCompletion(taskId);
   }
 
   Future<void> _toggleTaskFavorite(String taskId) async {
-    final success = await _taskService.toggleTaskFavorite(taskId);
-    if (success) {
-      await _loadTasks();
-    }
+    await _taskController.toggleTaskFavorite(taskId);
   }
 
   Future<void> _deleteTask(String taskId) async {
-    final success = await _taskService.deleteTask(taskId);
-    if (success) {
-      await _loadTasks();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تم حذف المهمة بنجاح'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      }
+    final success = await _taskController.deleteTask(taskId);
+    if (success && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم حذف المهمة بنجاح'),
+          backgroundColor: Colors.green,
+        ),
+      );
     }
   }
 
@@ -113,80 +73,80 @@ class _UpcomingTasksScreenState extends State<UpcomingTasksScreen> {
     final localizations = AppLocalizations.of(context)!;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(localizations.tasks),
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, size: 20),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const EnhancedCreateTaskScreen(),
-                ),
-              ).then((_) => _loadTasks());
-            },
-          ),
-        ],
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _loadTasks,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
-                child: Obx(() {
-                  final authController = Get.find<AuthController>();
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Welcome Section
-                      _buildWelcomeSection(authController),
+      backgroundColor: AppColors.background,
+      body: Obx(() {
+        if (_taskController.isLoading.value && _taskController.tasks.isEmpty) {
+          return const Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
+          );
+        }
+        final allTasks = _taskController.tasks.toList();
+        final filteredTasks = _getFilteredTasks(allTasks);
+        final authController = Get.find<AuthController>();
+        return RefreshIndicator(
+          onRefresh: _taskController.loadTasks,
+          color: AppColors.primary,
+          backgroundColor: AppColors.surface,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Welcome Section
+                _buildWelcomeSection(authController, allTasks),
 
-                      const SizedBox(height: 24),
+                const SizedBox(height: 20),
 
-                      // Date Section
-                      _buildDateSection(),
+                // Date Section
+                _buildDateSection(),
 
-                      const SizedBox(height: 24),
+                const SizedBox(height: 20),
 
-                      // Filter Section
-                      _buildFilterSection(localizations),
+                // Filter Section
+                _buildFilterSection(localizations),
 
-                      const SizedBox(height: 20),
+                const SizedBox(height: 20),
 
-                      // Tasks Section
-                      _buildTasksSection(localizations),
-                    ],
-                  );
-                }),
-              ),
+                // Tasks Section
+                _buildTasksSection(localizations, filteredTasks),
+              ],
             ),
+          ),
+        );
+      }),
     );
   }
 
-  Widget _buildWelcomeSection(AuthController authController) {
+  Widget _buildWelcomeSection(
+    AuthController authController,
+    List<Task> allTasks,
+  ) {
     final now = DateTime.now();
-    final timeOfDay = now.hour < 12
-        ? 'صباح الخير'
-        : now.hour < 17
-        ? 'مساء الخير'
-        : 'مساء الخير';
+    final timeOfDay = now.hour < 12 ? 'صباح الخير' : 'مساء الخير';
+    final displayName =
+        authController.currentUser.value?.fullName ??
+        (authController.userName.value.isNotEmpty
+            ? authController.userName.value
+            : 'مستخدم');
+    final pendingCount = allTasks.where((t) => !t.isCompleted).length;
 
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Colors.blue, Colors.blueAccent],
+          colors: AppColors.primaryGradient,
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.3),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Row(
         children: [
@@ -196,13 +156,11 @@ class _UpcomingTasksScreenState extends State<UpcomingTasksScreen> {
               children: [
                 Text(
                   timeOfDay,
-                  style: const TextStyle(color: Colors.white70, fontSize: 14),
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  authController.userName.value.isNotEmpty
-                      ? authController.userName.value
-                      : 'مستخدم',
+                  displayName,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 20,
@@ -211,20 +169,20 @@ class _UpcomingTasksScreenState extends State<UpcomingTasksScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'لديك ${_filteredTasks.where((t) => !t.isCompleted).length} مهمة معلقة',
-                  style: const TextStyle(color: Colors.white70, fontSize: 14),
+                  'لديك $pendingCount مهمة معلقة من أصل ${allTasks.length}',
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
                 ),
               ],
             ),
           ),
           Container(
-            width: 60,
-            height: 60,
+            width: 56,
+            height: 56,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.2),
+              color: Colors.white.withValues(alpha: 0.18),
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.task_alt, color: Colors.white, size: 30),
+            child: const Icon(Icons.task_alt_rounded, color: Colors.white, size: 28),
           ),
         ],
       ),
@@ -238,14 +196,17 @@ class _UpcomingTasksScreenState extends State<UpcomingTasksScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('اليوم', style: TextStyle(fontSize: 14, color: Colors.grey[600])),
+        const Text(
+          'اليوم',
+          style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+        ),
         const SizedBox(height: 4),
         Text(
           formatter.format(now),
           style: const TextStyle(
-            fontSize: 20,
+            fontSize: 19,
             fontWeight: FontWeight.bold,
-            color: Colors.black87,
+            color: AppColors.textPrimary,
           ),
         ),
       ],
@@ -256,24 +217,26 @@ class _UpcomingTasksScreenState extends State<UpcomingTasksScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
+        const Text(
           'تصفية المهام',
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         const SizedBox(height: 12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              _buildFilterChip('all', 'الكل', Icons.list),
+              _buildFilterChip('all', 'الكل', Icons.list_rounded),
               const SizedBox(width: 8),
-              _buildFilterChip('pending', 'معلقة', Icons.pending),
+              _buildFilterChip('pending', 'معلقة', Icons.pending_actions_rounded),
               const SizedBox(width: 8),
-              _buildFilterChip('completed', 'مكتملة', Icons.check_circle),
+              _buildFilterChip('completed', 'مكتملة', Icons.check_circle_rounded),
               const SizedBox(width: 8),
-              _buildFilterChip('favorites', 'المفضلة', Icons.favorite),
+              _buildFilterChip('favorites', 'المفضلة', Icons.favorite_rounded),
             ],
           ),
         ),
@@ -287,16 +250,21 @@ class _UpcomingTasksScreenState extends State<UpcomingTasksScreen> {
       onTap: () {
         setState(() {
           _selectedFilter = value;
-          _filterTasks();
         });
       },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
         decoration: BoxDecoration(
-          color: isSelected ? Colors.blue : Colors.grey[100],
+          gradient: isSelected
+              ? const LinearGradient(colors: AppColors.primaryGradient)
+              : null,
+          color: isSelected ? null : AppColors.card,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? Colors.blue : Colors.grey[300]!,
+            color: isSelected
+                ? AppColors.primary
+                : AppColors.border.withValues(alpha: 0.7),
           ),
         ),
         child: Row(
@@ -305,15 +273,15 @@ class _UpcomingTasksScreenState extends State<UpcomingTasksScreen> {
             Icon(
               icon,
               size: 16,
-              color: isSelected ? Colors.white : Colors.grey[600],
+              color: isSelected ? Colors.white : AppColors.textSecondary,
             ),
             const SizedBox(width: 6),
             Text(
               label,
               style: TextStyle(
-                color: isSelected ? Colors.white : Colors.grey[700],
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
+                color: isSelected ? Colors.white : AppColors.textSecondary,
+                fontSize: 13,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
               ),
             ),
           ],
@@ -322,8 +290,11 @@ class _UpcomingTasksScreenState extends State<UpcomingTasksScreen> {
     );
   }
 
-  Widget _buildTasksSection(AppLocalizations localizations) {
-    if (_filteredTasks.isEmpty) {
+  Widget _buildTasksSection(
+    AppLocalizations localizations,
+    List<Task> filteredTasks,
+  ) {
+    if (filteredTasks.isEmpty) {
       return _buildEmptyState();
     }
 
@@ -334,10 +305,12 @@ class _UpcomingTasksScreenState extends State<UpcomingTasksScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'المهام (${_filteredTasks.length})',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+              'المهام (${filteredTasks.length})',
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             TextButton.icon(
               onPressed: () {
@@ -346,19 +319,22 @@ class _UpcomingTasksScreenState extends State<UpcomingTasksScreen> {
                   MaterialPageRoute(
                     builder: (context) => const EnhancedCreateTaskScreen(),
                   ),
-                ).then((_) => _loadTasks());
+                );
               },
-              icon: const Icon(Icons.add, size: 16),
+              icon: const Icon(Icons.add_rounded, size: 18),
               label: const Text('إضافة مهمة'),
               style: TextButton.styleFrom(
-                foregroundColor: Colors.blue,
-                textStyle: const TextStyle(fontSize: 12),
+                foregroundColor: AppColors.primary,
+                textStyle: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
         ),
         const SizedBox(height: 16),
-        ..._filteredTasks.map(
+        ...filteredTasks.map(
           (task) => SwipeableTaskItem(
             task: task,
             onTap: () => Navigator.push(
@@ -421,7 +397,7 @@ class _UpcomingTasksScreenState extends State<UpcomingTasksScreen> {
           MaterialPageRoute(
             builder: (context) => const EnhancedCreateTaskScreen(),
           ),
-        ).then((_) => _loadTasks());
+        );
       },
     );
   }

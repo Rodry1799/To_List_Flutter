@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:get/get.dart';
 import 'package:to_list/controllers/color_controller.dart';
+import 'package:to_list/controllers/notification_controller.dart';
 import 'package:to_list/controllers/task_controller.dart';
 import 'package:to_list/models/task_model.dart';
 
@@ -483,6 +484,31 @@ class _EnhancedCreateTaskScreenState extends State<EnhancedCreateTaskScreen>
         // حفظ المهمة في TaskController
         final taskController = Get.find<TaskController>();
         await taskController.createTask(task);
+
+        // جدولة تذكير بالمهمة إذا كان الموعد في المستقبل
+        try {
+          final now = DateTime.now();
+          final scheduledDate = DateTime(
+            now.year,
+            now.month,
+            now.day,
+            _selectedTime!.hour,
+            _selectedTime!.minute,
+          );
+          if (scheduledDate.isAfter(now)) {
+            final notifController = Get.find<NotificationController>();
+            await notifController.scheduleTaskReminder(
+              id: task.id.hashCode,
+              title: 'تذكير بموعد المهمة: ${task.title}',
+              message: task.description.isNotEmpty
+                  ? task.description
+                  : 'حان موعد إنجاز المهمة الآن!',
+              scheduledDate: scheduledDate,
+            );
+          }
+        } catch (e) {
+          debugPrint('خطأ في جدولة التذكير: $e');
+        }
 
         // إظهار رسالة نجاح
         if (mounted) {

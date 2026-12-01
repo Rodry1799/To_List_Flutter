@@ -1,307 +1,161 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:to_list/controllers/task_controller.dart';
+import 'package:to_list/models/task_model.dart';
+import 'package:to_list/utils/app_colors.dart';
 
 class StatisticsScreen extends StatelessWidget {
   const StatisticsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final taskController = Get.find<TaskController>();
+
     return Scaffold(
-      backgroundColor: Color(0xFFF5F7FA),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
+        backgroundColor: AppColors.surface,
         elevation: 0,
-        leading: Container(
-          margin: EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
+        leading: IconButton(
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: AppColors.textPrimary,
+            size: 20,
           ),
-          child: IconButton(
-            icon: Icon(Icons.arrow_back_ios, color: Colors.grey[600], size: 18),
-            onPressed: () {
-              Navigator.pop(context);
-            },
-          ),
+          onPressed: () => Navigator.pop(context),
         ),
-        title: Text(
-          'Statistics',
+        title: const Text(
+          'الإحصائيات',
           style: TextStyle(
-            color: Colors.black,
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
+            color: AppColors.textPrimary,
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
           ),
         ),
         centerTitle: true,
       ),
-      body: SingleChildScrollView(
-        padding: EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Tasks Count
-            Text(
-              '120 Tasks',
-              style: TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.bold,
-                color: Colors.black87,
+      body: Obx(() {
+        final List<Task> tasks = taskController.tasks;
+        final total = tasks.length;
+        final completed = tasks.where((t) => t.isCompleted).length;
+        final pending = total - completed;
+        final favorites = tasks.where((t) => t.isFavorite).length;
+        final avgProgress = total == 0
+            ? 0.0
+            : tasks.fold<double>(0.0, (s, t) => s + t.effectiveProgress) /
+                total;
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$total مهمة',
+                style: const TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
               ),
-            ),
-            SizedBox(height: 4),
-            Text(
-              'Assigned to you this week',
-              style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-            ),
-
-            SizedBox(height: 32),
-
-            // Month Tabs
-            Row(
-              children: [
-                _buildMonthTab('March', false),
-                SizedBox(width: 16),
-                _buildMonthTab('April', true),
-                SizedBox(width: 16),
-                _buildMonthTab('May', false),
-                SizedBox(width: 16),
-                _buildMonthTab('June', false),
-                SizedBox(width: 16),
-                _buildMonthTab('July', false),
-              ],
-            ),
-
-            SizedBox(height: 32),
-
-            // Statistics Section
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Statistics',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black87,
-                  ),
+              const SizedBox(height: 4),
+              Text(
+                'متوسط الإنجاز الإجمالي: ${avgProgress.toInt()}%',
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: AppColors.textSecondary,
                 ),
-                Container(
-                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                    boxShadow: [
-                      BoxShadow(
-                        // ignore: deprecated_member_use
-                        color: Colors.grey.withOpacity(0.1),
-                        spreadRadius: 1,
-                        blurRadius: 5,
-                        offset: Offset(0, 1),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      Text(
-                        'Week',
-                        style: TextStyle(fontSize: 14, color: Colors.black87),
-                      ),
-                      SizedBox(width: 4),
-                      Icon(
-                        Icons.keyboard_arrow_down,
-                        color: Colors.grey[600],
-                        size: 16,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-
-            SizedBox(height: 20),
-
-            // Chart Numbers
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                Text(
-                  '13',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                ),
-                Text(
-                  '20',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                ),
-                Text(
-                  '10',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                ),
-                Text(
-                  '20',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                ),
-                Text(
-                  '25',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                ),
-                Text(
-                  '14',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                ),
-                Text(
-                  '18',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                ),
-              ],
-            ),
-
-            SizedBox(height: 16),
-
-            // Chart
-            SizedBox(
-              height: 200,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                crossAxisAlignment: CrossAxisAlignment.end,
+              ),
+              const SizedBox(height: 24),
+              Row(
                 children: [
-                  _buildChartBar(13, 25, false),
-                  _buildChartBar(20, 25, false),
-                  _buildChartBar(10, 25, false),
-                  _buildChartBar(20, 25, false),
-                  _buildChartBar(25, 25, true),
-                  _buildChartBar(14, 25, false),
-                  _buildChartBar(18, 25, false),
+                  Expanded(
+                    child: _buildStatCard(
+                      'المكتملة',
+                      '$completed',
+                      Icons.check_circle_rounded,
+                      AppColors.success,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _buildStatCard(
+                      'المعلقة',
+                      '$pending',
+                      Icons.pending_actions_rounded,
+                      AppColors.warning,
+                    ),
+                  ),
                 ],
               ),
-            ),
-
-            SizedBox(height: 16),
-
-            // Chart Labels
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: ['M', 'T', 'W', 'T', 'F', 'S', 'S']
-                  .map(
-                    (day) => Text(
-                      day,
-                      style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildStatCard(
+                      'المفضلة',
+                      '$favorites',
+                      Icons.star_rounded,
+                      Colors.pinkAccent,
                     ),
-                  )
-                  .toList(),
-            ),
-
-            SizedBox(height: 40),
-
-            // Latest Activities
-            Text(
-              'Latest Activities',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: Colors.black87,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _buildStatCard(
+                      'معدل الإنجاز',
+                      '${avgProgress.toInt()}%',
+                      Icons.trending_up_rounded,
+                      AppColors.primary,
+                    ),
+                  ),
+                ],
               ),
-            ),
-
-            SizedBox(height: 20),
-
-            // Activity Items
-            _buildActivityItem(
-              'Project Meeting',
-              'Completed',
-              Color(0xFF4CAF50),
-              Icons.people,
-            ),
-
-            _buildActivityItem(
-              'Web Page Design',
-              '',
-              Color(0xFF2196F3),
-              Icons.web,
-            ),
-          ],
-        ),
-      ),
+            ],
+          ),
+        );
+      }),
     );
   }
 
-  Widget _buildMonthTab(String month, bool isSelected) {
-    return Text(
-      month,
-      style: TextStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
-        color: isSelected ? Color(0xFF2196F3) : Colors.grey[600],
-      ),
-    );
-  }
-
-  Widget _buildChartBar(int value, int maxValue, bool isHighlighted) {
-    double height = (value / maxValue) * 160;
-
-    return Container(
-      width: 24,
-      height: height,
-      decoration: BoxDecoration(
-        // ignore: deprecated_member_use
-        color: isHighlighted
-            ? Color(0xFF2196F3)
-            // ignore: deprecated_member_use
-            : Color(0xFF2196F3).withOpacity(0.3),
-        borderRadius: BorderRadius.circular(12),
-      ),
-    );
-  }
-
-  Widget _buildActivityItem(
+  Widget _buildStatCard(
     String title,
-    String status,
-    Color color,
+    String value,
     IconData icon,
+    Color color,
   ) {
     return Container(
-      margin: EdgeInsets.only(bottom: 16),
-      padding: EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        // ignore: deprecated_member_use
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 40,
-            height: 40,
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              // ignore: deprecated_member_use
-              color: color.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(10),
+              color: color.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, color: color, size: 20),
+            child: Icon(icon, color: color, size: 22),
           ),
-          SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black87,
-                  ),
-                ),
-                if (status.isNotEmpty) ...[
-                  SizedBox(height: 4),
-                  Text(
-                    status,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: color,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ],
+          const SizedBox(height: 14),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.textSecondary,
             ),
           ),
         ],

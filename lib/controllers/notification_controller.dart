@@ -1,16 +1,63 @@
 import 'package:get/get.dart';
+import 'package:to_list/services/notification_service.dart';
 
 class NotificationController extends GetxController {
+  final NotificationService _notificationService = NotificationService.instance;
+
   // عدد الإشعارات غير المقروءة
   var unreadCount = 0.obs;
   
-  // قائمة الإشعارات (يمكن توسيعها لاحقاً)
+  // قائمة الإشعارات
   var notifications = <NotificationItem>[].obs;
   
   @override
   void onInit() {
     super.onInit();
+    _notificationService.initialize();
     _loadNotifications();
+  }
+
+  /// إرسال إشعار فوري وحفظه في قائمة الإشعارات
+  Future<void> sendNotification({
+    required String title,
+    required String message,
+    NotificationType type = NotificationType.reminder,
+  }) async {
+    final newItem = NotificationItem(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      title: title,
+      message: message,
+      type: type,
+      time: DateTime.now(),
+      isRead: false,
+    );
+    addNotification(newItem);
+
+    await _notificationService.showInstantNotification(
+      id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      title: title,
+      body: message,
+    );
+  }
+
+  /// جدولة تذكير بمهمة
+  Future<void> scheduleTaskReminder({
+    required int id,
+    required String title,
+    required String message,
+    required DateTime scheduledDate,
+  }) async {
+    await _notificationService.scheduleTaskReminder(
+      id: id,
+      title: title,
+      body: message,
+      scheduledDate: scheduledDate,
+    );
+  }
+
+  /// إلغاء تذكير
+  Future<void> cancelReminder(int id) async {
+    await _notificationService.cancelNotification(id);
   }
   
   // تحميل الإشعارات (محاكاة)

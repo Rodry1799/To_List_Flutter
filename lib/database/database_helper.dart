@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -11,7 +13,7 @@ import 'package:to_list/models/user_model.dart';
 
 class DatabaseHelper {
   static const String _databaseName = 'to_list_app.db';
-  static const int _databaseVersion = 1;
+  static const int _databaseVersion = 2;
   static const String _migrationFlagKey = 'migrated_to_sqlite_v1';
 
   static DatabaseHelper? _instance;
@@ -30,6 +32,13 @@ class DatabaseHelper {
     if (!_ffiInitialized &&
         !kIsWeb &&
         (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+      if (Platform.isWindows) {
+        try {
+          DynamicLibrary.open('sqlite3.dll');
+        } catch (e) {
+          debugPrint('Notice: DynamicLibrary.open(sqlite3.dll): $e');
+        }
+      }
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
       _ffiInitialized = true;
@@ -62,10 +71,26 @@ class DatabaseHelper {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: createTables,
+      onUpgrade: _onUpgrade,
     );
 
     await _migrateFromSharedPreferences(db);
     return db;
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      final columns = await db.rawQuery('PRAGMA table_info(tasks)');
+      final hasProgress = columns.any((col) => col['name'] == 'progress');
+      if (!hasProgress) {
+        await db.execute(
+          'ALTER TABLE tasks ADD COLUMN progress REAL NOT NULL DEFAULT 0',
+        );
+        await db.execute(
+          'UPDATE tasks SET progress = 100 WHERE is_completed = 1',
+        );
+      }
+    }
   }
 
   /// إنشاء الجداول والفهارس
@@ -106,6 +131,7 @@ class DatabaseHelper {
         time TEXT NOT NULL,
         is_completed INTEGER NOT NULL DEFAULT 0,
         is_favorite INTEGER NOT NULL DEFAULT 0,
+        progress REAL NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT
       )
@@ -367,6 +393,7 @@ class DatabaseHelper {
       'time': task.time,
       'is_completed': task.isCompleted ? 1 : 0,
       'is_favorite': task.isFavorite ? 1 : 0,
+      'progress': task.progress,
       'created_at': task.createdAt.toIso8601String(),
       'updated_at': task.updatedAt?.toIso8601String(),
     };
@@ -393,6 +420,8 @@ class DatabaseHelper {
     Map<String, dynamic> map, {
     List<SubTask> subtasks = const [],
   }) {
+    final isCompleted = (map['is_completed'] as int? ?? 0) == 1;
+    final rawProgress = (map['progress'] as num?)?.toDouble();
     return Task(
       id: map['id'] as String,
       title: map['title'] as String,
@@ -400,8 +429,9 @@ class DatabaseHelper {
       icon: IconData(map['icon_code'] as int, fontFamily: 'MaterialIcons'),
       iconColor: Color(map['icon_color'] as int),
       time: map['time'] as String,
-      isCompleted: (map['is_completed'] as int? ?? 0) == 1,
+      isCompleted: isCompleted,
       isFavorite: (map['is_favorite'] as int? ?? 0) == 1,
+      progress: rawProgress ?? (isCompleted ? 100.0 : 0.0),
       createdAt: DateTime.parse(map['created_at'] as String),
       updatedAt: map['updated_at'] != null
           ? DateTime.parse(map['updated_at'] as String)

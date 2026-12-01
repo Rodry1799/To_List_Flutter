@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import '../../controllers/chat_controller.dart';
+import 'package:intl/intl.dart';
 import '../../controllers/auth_controller.dart';
+import '../../controllers/chat_controller.dart';
+import '../../controllers/task_controller.dart';
 import '../../models/chat_model.dart';
+import '../../models/group_task_model.dart';
+import '../../models/task_model.dart';
 import '../../utils/app_colors.dart';
+import '../tasks/task_details_screen.dart';
 
 class ChatScreen extends StatefulWidget {
   final Chat chat;
@@ -14,45 +20,41 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
+class _ChatScreenState extends State<ChatScreen> {
   final ChatController chatController = Get.find<ChatController>();
   final AuthController authController = Get.find<AuthController>();
+  final TaskController taskController = Get.find<TaskController>();
   final TextEditingController messageController = TextEditingController();
   final ScrollController scrollController = ScrollController();
-
-  late AnimationController _fadeController;
-  late Animation<double> _fadeAnimation;
 
   @override
   void initState() {
     super.initState();
-    _initializeAnimations();
     _loadMessages();
   }
 
-  void _initializeAnimations() {
-    _fadeController = AnimationController(
-      duration: const Duration(milliseconds: 600),
-      vsync: this,
-    );
-
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _fadeController, curve: Curves.easeInOut),
-    );
-
-    _fadeController.forward();
+  Future<void> _loadMessages() async {
+    await chatController.loadMessages(widget.chat.id);
+    if (widget.chat.type == ChatType.group) {
+      await chatController.loadGroupTasks(widget.chat.id);
+    }
+    _scrollToBottom();
   }
 
-  void _loadMessages() {
-    chatController.loadMessages(widget.chat.id);
-    if (widget.chat.type == ChatType.group) {
-      chatController.loadGroupTasks(widget.chat.id);
-    }
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scrollController.hasClients) {
+        scrollController.animateTo(
+          scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   @override
   void dispose() {
-    _fadeController.dispose();
     messageController.dispose();
     scrollController.dispose();
     super.dispose();
@@ -63,23 +65,22 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: _buildAppBar(),
-      body: FadeTransition(
-        opacity: _fadeAnimation,
-        child: Column(
-          children: [
-            Expanded(child: _buildMessagesList()),
-            _buildMessageInput(),
-          ],
-        ),
+      body: Column(
+        children: [
+          Expanded(child: _buildMessagesArea()),
+          _buildMessageInput(),
+        ],
       ),
     );
   }
 
   PreferredSizeWidget _buildAppBar() {
+    final isGroup = widget.chat.type == ChatType.group;
+    final accentColor = isGroup ? AppColors.secondary : AppColors.primary;
+
     return AppBar(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.surface,
       elevation: 0,
-      centerTitle: true,
       leading: IconButton(
         icon: const Icon(
           Icons.arrow_back_ios_new_rounded,
@@ -89,66 +90,89 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
         onPressed: () => Navigator.pop(context),
       ),
       title: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: widget.chat.type == ChatType.group
-                  ? Colors.purple.withValues(alpha: 0.1)
-                  : AppColors.primary.withValues(alpha: 0.1),
+              color: accentColor.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: widget.chat.type == ChatType.group
-                    ? Colors.purple.withValues(alpha: 0.2)
-                    : AppColors.primary.withValues(alpha: 0.2),
-              ),
+              border: Border.all(color: accentColor.withValues(alpha: 0.3)),
             ),
             child: Icon(
-              widget.chat.type == ChatType.group
-                  ? Icons.group_rounded
-                  : Icons.person_rounded,
-              color: widget.chat.type == ChatType.group
-                  ? Colors.purple[300]
-                  : AppColors.primary,
+              isGroup ? Icons.group_rounded : Icons.person_rounded,
+              color: accentColor,
               size: 20,
             ),
           ),
           const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                widget.chat.name,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              if (widget.chat.type == ChatType.group)
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Text(
-                  '${widget.chat.participants.length} أعضاء',
+                  widget.chat.name,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  isGroup
+                      ? '${widget.chat.participants.length} أعضاء'
+                      : 'محادثة مباشرة',
                   style: const TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 11,
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
       actions: [
-        if (widget.chat.type == ChatType.group)
-          IconButton(
-            icon: const Icon(
-              Icons.task_alt_rounded,
-              color: AppColors.textPrimary,
-            ),
-            onPressed: _showGroupTasksBottomSheet,
-          ),
+        if (isGroup)
+          Obx(() {
+            final count = chatController.currentGroupTasks.length;
+            return Stack(
+              alignment: Alignment.center,
+              children: [
+                IconButton(
+                  icon: const Icon(
+                    Icons.task_alt_rounded,
+                    color: AppColors.textPrimary,
+                  ),
+                  tooltip: 'المهام الجماعية',
+                  onPressed: _showGroupTasksBottomSheet,
+                ),
+                if (count > 0)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: const BoxDecoration(
+                        color: AppColors.secondary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        '$count',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          }),
         PopupMenuButton<String>(
           icon: const Icon(
             Icons.more_vert_rounded,
@@ -157,16 +181,15 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
           color: AppColors.card,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: AppColors.border.withValues(alpha: 0.6)),
           ),
           onSelected: (value) {
             switch (value) {
               case 'send_task':
-                _showTaskSelectionDialog();
+                _showTaskSelectionSheet();
                 break;
               case 'create_group_task':
-                if (widget.chat.type == ChatType.group) {
-                  _showCreateGroupTaskDialog();
-                }
+                if (isGroup) _showCreateGroupTaskDialog();
                 break;
               case 'delete_chat':
                 _showDeleteChatDialog();
@@ -178,27 +201,28 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
               value: 'send_task',
               child: Row(
                 children: [
-                  Icon(Icons.task_rounded, color: AppColors.textPrimary),
+                  Icon(Icons.task_rounded, color: AppColors.primary, size: 20),
                   SizedBox(width: 12),
                   Text(
-                    'إرسال مهمة',
+                    'مشاركة مهمة',
                     style: TextStyle(color: AppColors.textPrimary),
                   ),
                 ],
               ),
             ),
-            if (widget.chat.type == ChatType.group)
+            if (isGroup)
               const PopupMenuItem(
                 value: 'create_group_task',
                 child: Row(
                   children: [
                     Icon(
                       Icons.group_work_rounded,
-                      color: AppColors.textPrimary,
+                      color: AppColors.secondary,
+                      size: 20,
                     ),
                     SizedBox(width: 12),
                     Text(
-                      'مهمة جماعية',
+                      'إنشاء مهمة جماعية',
                       style: TextStyle(color: AppColors.textPrimary),
                     ),
                   ],
@@ -208,7 +232,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
               value: 'delete_chat',
               child: Row(
                 children: [
-                  Icon(Icons.delete_rounded, color: AppColors.error),
+                  Icon(Icons.delete_rounded, color: AppColors.error, size: 20),
                   SizedBox(width: 12),
                   Text(
                     'حذف المحادثة',
@@ -223,107 +247,229 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildMessagesList() {
+  Widget _buildMessagesArea() {
     return Obx(() {
+      if (chatController.isMessagesLoading.value &&
+          chatController.currentMessages.isEmpty) {
+        return const Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        );
+      }
+
       final messages = chatController.currentMessages;
 
       if (messages.isEmpty) {
-        return Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: AppColors.surface.withValues(alpha: 0.3),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.chat_bubble_outline_rounded,
-                  size: 48,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'ابدأ المحادثة',
-                style: TextStyle(
-                  color: Colors.grey[400],
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'اكتب رسالة أو شارك مهمة',
-                style: TextStyle(color: Colors.grey[600], fontSize: 14),
-              ),
-            ],
-          ),
-        );
+        return _buildEmptyState();
       }
 
       return ListView.builder(
         controller: scrollController,
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         itemCount: messages.length,
         itemBuilder: (context, index) {
           final message = messages[index];
-          final isMe = message.senderId == authController.currentUser.value?.id;
+          final currentUserId = authController.currentUser.value?.id;
+          final isMe = message.senderId == currentUserId;
 
-          return _buildMessageBubble(message, isMe);
+          final showDateSeparator =
+              index == 0 ||
+              !_isSameDay(messages[index - 1].timestamp, message.timestamp);
+
+          return Column(
+            children: [
+              if (showDateSeparator) _buildDateDivider(message.timestamp),
+              _buildMessageBubble(message, isMe),
+            ],
+          );
         },
       );
     });
   }
 
+  Widget _buildEmptyState() {
+    final quickStarters = [
+      'مرحباً! لنبدأ العمل 👋',
+      'ما هي أولويات اليوم؟',
+      'أنجزت مهمتي بنجاح ✅',
+    ];
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: AppColors.primary.withValues(alpha: 0.25),
+                ),
+              ),
+              child: const Icon(
+                Icons.forum_outlined,
+                size: 46,
+                color: AppColors.primary,
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'ابدأ المحادثة الآن',
+              style: TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'أرسل رسالة سريعة أو شارك إحدى مهامك مع الفريق',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+            ),
+            const SizedBox(height: 20),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: quickStarters.map((text) {
+                return ActionChip(
+                  label: Text(
+                    text,
+                    style: const TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 12,
+                    ),
+                  ),
+                  backgroundColor: AppColors.card,
+                  side: BorderSide(
+                    color: AppColors.border.withValues(alpha: 0.8),
+                  ),
+                  onPressed: () {
+                    messageController.text = text;
+                    _sendMessage();
+                  },
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDateDivider(DateTime date) {
+    final now = DateTime.now();
+    String label;
+    if (_isSameDay(date, now)) {
+      label = 'اليوم';
+    } else if (_isSameDay(date, now.subtract(const Duration(days: 1)))) {
+      label = 'أمس';
+    } else {
+      label = DateFormat('d MMM yyyy', 'ar').format(date);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
+          ),
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildMessageBubble(Message message, bool isMe) {
+    final isTaskMsg =
+        message.type == MessageType.task ||
+        message.type == MessageType.groupTask;
+
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
-        onLongPress: () => _showConvertMessageToTaskDialog(message),
+        onLongPress: () => _showMessageOptionsSheet(message),
         child: Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(12),
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           constraints: BoxConstraints(
-            maxWidth: MediaQuery.of(context).size.width * 0.75,
+            maxWidth: MediaQuery.of(context).size.width * 0.78,
           ),
           decoration: BoxDecoration(
-            color: isMe ? AppColors.primary : AppColors.card,
-            borderRadius: BorderRadius.circular(16),
-            border: isMe
+            gradient: isMe && !isTaskMsg
+                ? const LinearGradient(
+                    colors: AppColors.primaryGradient,
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  )
+                : null,
+            color: isTaskMsg
+                ? AppColors.card
+                : (isMe ? null : AppColors.card),
+            borderRadius: BorderRadius.only(
+              topLeft: const Radius.circular(18),
+              topRight: const Radius.circular(18),
+              bottomLeft: Radius.circular(isMe ? 18 : 4),
+              bottomRight: Radius.circular(isMe ? 4 : 18),
+            ),
+            border: isMe && !isTaskMsg
                 ? null
-                : Border.all(color: Colors.white.withValues(alpha: 0.05)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.1),
-                blurRadius: 4,
-                offset: const Offset(0, 2),
-              ),
-            ],
+                : Border.all(
+                    color: isTaskMsg
+                        ? AppColors.warning.withValues(alpha: 0.35)
+                        : AppColors.border.withValues(alpha: 0.6),
+                  ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (message.type == MessageType.task ||
-                  message.type == MessageType.groupTask)
-                _buildTaskMessage(message)
+              if (isTaskMsg)
+                _buildTaskMessageCard(message)
               else
                 Text(
                   message.content,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 14,
-                    height: 1.4,
+                    height: 1.45,
                   ),
                 ),
-              const SizedBox(height: 4),
-              Text(
-                _formatMessageTime(message.timestamp),
-                style: TextStyle(
-                  color: isMe ? Colors.white70 : AppColors.textSecondary,
-                  fontSize: 11,
-                ),
+              const SizedBox(height: 5),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    DateFormat('HH:mm').format(message.timestamp),
+                    style: TextStyle(
+                      color: isMe && !isTaskMsg
+                          ? Colors.white70
+                          : AppColors.textSecondary,
+                      fontSize: 10,
+                    ),
+                  ),
+                  if (isMe) ...[
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.done_all_rounded,
+                      size: 13,
+                      color: isTaskMsg ? AppColors.primary : Colors.white70,
+                    ),
+                  ],
+                ],
               ),
             ],
           ),
@@ -332,130 +478,143 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
     );
   }
 
-  void _showConvertMessageToTaskDialog(Message message) {
-    if (message.type == MessageType.task ||
-        message.type == MessageType.groupTask) {
-      return;
-    }
+  Widget _buildTaskMessageCard(Message message) {
+    final isGroupTask = message.type == MessageType.groupTask;
+    final taskId = message.metadata?['taskId'] as String?;
 
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'تحويل إلى مهمة',
-          style: TextStyle(color: Colors.white),
+    return InkWell(
+      onTap: () {
+        if (!isGroupTask && taskId != null) {
+          final task = taskController.tasks.firstWhereOrNull(
+            (t) => t.id == taskId,
+          );
+          if (task != null) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => TaskDetailsScreen(task: task),
+              ),
+            );
+          }
+        } else if (isGroupTask) {
+          _showGroupTasksBottomSheet();
+        }
+      },
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: AppColors.warning.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
         ),
-        content: Text(
-          'هل تريد تحويل هذه الرسالة إلى مهمة؟\n\n"${message.content}"',
-          style: const TextStyle(color: AppColors.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('إلغاء'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              // TODO: Implement actual conversion logic if needed by user
-              Navigator.pop(context);
-              Get.snackbar(
-                'تم',
-                'تم تحويل الرسالة إلى مهمة بنجاح',
-                backgroundColor: AppColors.success,
-                colorText: Colors.white,
-              );
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-            child: const Text('تحويل'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTaskMessage(Message message) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.orange.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.orange.withValues(alpha: 0.2)),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            message.type == MessageType.groupTask
-                ? Icons.group_work
-                : Icons.task,
-            color: Colors.orange,
-            size: 20,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message.content,
-              style: const TextStyle(
-                color: Colors.orange,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppColors.warning.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                isGroupTask ? Icons.group_work_rounded : Icons.task_alt_rounded,
+                color: AppColors.warning,
+                size: 18,
               ),
             ),
-          ),
-        ],
+            const SizedBox(width: 10),
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isGroupTask ? 'مهمة جماعية' : 'مهمة مشاركة',
+                    style: const TextStyle(
+                      color: AppColors.warning,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    message.content,
+                    style: const TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildMessageInput() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
       decoration: BoxDecoration(
         color: AppColors.surface,
         border: Border(
-          top: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
+          top: BorderSide(color: AppColors.border.withValues(alpha: 0.5)),
         ),
       ),
       child: SafeArea(
+        top: false,
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            IconButton(
+              onPressed: _showTaskSelectionSheet,
+              icon: const Icon(
+                Icons.add_task_rounded,
+                color: AppColors.primary,
+                size: 24,
+              ),
+              tooltip: 'مشاركة مهمة',
+            ),
             Expanded(
               child: Container(
                 decoration: BoxDecoration(
-                  color: AppColors.card,
+                  color: AppColors.background,
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.1),
+                    color: AppColors.border.withValues(alpha: 0.7),
                   ),
                 ),
                 child: TextField(
                   controller: messageController,
-                  textAlign: TextAlign.right, // RTL support
-                  textDirection: TextDirection.rtl, // RTL support
-                  style: const TextStyle(color: AppColors.textPrimary),
-                  maxLines: null,
-                  decoration: InputDecoration(
-                    hintText: 'اكتب رسالة...',
-                    hintStyle: TextStyle(color: AppColors.textSecondary),
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 14,
+                  ),
+                  cursorColor: AppColors.primary,
+                  minLines: 1,
+                  maxLines: 4,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _sendMessage(),
+                  decoration: const InputDecoration(
+                    hintText: 'اكتب رسالتك هنا...',
+                    hintStyle: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 14,
+                    ),
                     border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(
+                    contentPadding: EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 10,
-                    ),
-                    suffixIcon: Icon(
-                      Icons.sentiment_satisfied_alt_rounded,
-                      color: AppColors.textSecondary,
-                      size: 22,
                     ),
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Container(
-              height: 48,
-              width: 48,
+              height: 46,
+              width: 46,
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
                   colors: AppColors.primaryGradient,
@@ -465,7 +624,7 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.4),
+                    color: AppColors.primary.withValues(alpha: 0.35),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -476,8 +635,9 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                 icon: const Icon(
                   Icons.send_rounded,
                   color: Colors.white,
-                  size: 24,
+                  size: 20,
                 ),
+                tooltip: 'إرسال',
               ),
             ),
           ],
@@ -486,44 +646,393 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
     );
   }
 
-  void _sendMessage() async {
+  Future<void> _sendMessage() async {
     final content = messageController.text.trim();
     if (content.isEmpty) return;
 
     messageController.clear();
-
     final success = await chatController.sendTextMessage(
       widget.chat.id,
       content,
     );
-
     if (success) {
-      // التمرير إلى أسفل القائمة
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (scrollController.hasClients) {
-          scrollController.animateTo(
-            scrollController.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeOut,
-          );
-        }
-      });
+      _scrollToBottom();
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذر إرسال الرسالة، تأكد من تسجيل الدخول'),
+        ),
+      );
     }
   }
 
-  void _showTaskSelectionDialog() {
-    // TODO: تنفيذ اختيار المهام من قائمة المهام الشخصية
-    Get.snackbar('قريباً', 'ميزة إرسال المهام ستكون متاحة قريباً');
+  void _showMessageOptionsSheet(Message message) {
+    final isTaskMsg =
+        message.type == MessageType.task ||
+        message.type == MessageType.groupTask;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  leading: const Icon(
+                    Icons.copy_rounded,
+                    color: AppColors.textPrimary,
+                  ),
+                  title: const Text(
+                    'نسخ النص',
+                    style: TextStyle(color: AppColors.textPrimary),
+                  ),
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: message.content));
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(this.context).showSnackBar(
+                      const SnackBar(content: Text('تم نسخ النص')),
+                    );
+                  },
+                ),
+                if (!isTaskMsg)
+                  ListTile(
+                    leading: const Icon(
+                      Icons.add_task_rounded,
+                      color: AppColors.primary,
+                    ),
+                    title: const Text(
+                      'تحويل الرسالة إلى مهمة',
+                      style: TextStyle(color: AppColors.textPrimary),
+                    ),
+                    onTap: () async {
+                      Navigator.pop(context);
+                      final ok = await chatController.convertMessageToTask(
+                        message,
+                      );
+                      if (mounted) {
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              ok
+                                  ? 'تم تحويل الرسالة إلى مهمة وإضافتها لقائمتك'
+                                  : 'تعذر تحويل الرسالة إلى مهمة',
+                            ),
+                            backgroundColor: ok
+                                ? AppColors.success
+                                : AppColors.error,
+                          ),
+                        );
+                      }
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showTaskSelectionSheet() {
+    taskController.loadTasks();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return Obx(() {
+          final tasks = taskController.tasks;
+          return Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'مشاركة مهمة في المحادثة',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                if (tasks.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 28),
+                    child: Center(
+                      child: Text(
+                        'لا توجد مهام لمشاركتها حالياً',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: tasks.length,
+                      separatorBuilder: (_, __) => Divider(
+                        color: AppColors.border.withValues(alpha: 0.4),
+                        height: 1,
+                      ),
+                      itemBuilder: (context, index) {
+                        final Task t = tasks[index];
+                        return ListTile(
+                          leading: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: t.iconColor.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(t.icon, color: t.iconColor, size: 20),
+                          ),
+                          title: Text(
+                            t.title,
+                            style: const TextStyle(color: AppColors.textPrimary),
+                          ),
+                          subtitle: Text(
+                            t.time,
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                          trailing: const Icon(
+                            Icons.send_rounded,
+                            color: AppColors.primary,
+                            size: 18,
+                          ),
+                          onTap: () async {
+                            Navigator.pop(context);
+                            final ok = await chatController.sendTaskMessage(
+                              widget.chat.id,
+                              t.id,
+                              t.title,
+                            );
+                            if (ok) _scrollToBottom();
+                          },
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          );
+        });
+      },
+    );
   }
 
   void _showCreateGroupTaskDialog() {
-    // TODO: تنفيذ إنشاء مهمة جماعية
-    Get.snackbar('قريباً', 'ميزة المهام الجماعية ستكون متاحة قريباً');
+    final titleCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'مهمة جماعية جديدة',
+          style: TextStyle(color: AppColors.textPrimary),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: titleCtrl,
+              style: const TextStyle(color: AppColors.textPrimary),
+              decoration: InputDecoration(
+                labelText: 'عنوان المهمة',
+                labelStyle: const TextStyle(color: AppColors.textSecondary),
+                filled: true,
+                fillColor: AppColors.background,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: descCtrl,
+              maxLines: 3,
+              style: const TextStyle(color: AppColors.textPrimary),
+              decoration: InputDecoration(
+                labelText: 'الوصف',
+                labelStyle: const TextStyle(color: AppColors.textSecondary),
+                filled: true,
+                fillColor: AppColors.background,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final title = titleCtrl.text.trim();
+              if (title.isEmpty) return;
+              Navigator.pop(context);
+              final ok = await chatController.createGroupTask(
+                chatId: widget.chat.id,
+                title: title,
+                description: descCtrl.text.trim(),
+                assignedUserIds: widget.chat.participants,
+              );
+              if (ok) _scrollToBottom();
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            child: const Text('إنشاء', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
   }
 
   void _showGroupTasksBottomSheet() {
-    // TODO: تنفيذ عرض المهام الجماعية
-    Get.snackbar('قريباً', 'عرض المهام الجماعية سيكون متاحاً قريباً');
+    chatController.loadGroupTasks(widget.chat.id);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return Obx(() {
+          final groupTasks = chatController.currentGroupTasks;
+          final currentUserId = authController.currentUser.value?.id ?? '';
+
+          return Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'المهام الجماعية',
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _showCreateGroupTaskDialog();
+                      },
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('جديد'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (groupTasks.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 28),
+                    child: Center(
+                      child: Text(
+                        'لا توجد مهام جماعية في هذه المجموعة بعد',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: groupTasks.length,
+                      itemBuilder: (context, index) {
+                        final GroupTask gt = groupTasks[index];
+                        final myProgress =
+                            gt.memberProgress[currentUserId]?.percentage ?? 0.0;
+
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppColors.card,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: AppColors.border.withValues(alpha: 0.6),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(gt.icon, color: gt.iconColor, size: 20),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      gt.title,
+                                      style: const TextStyle(
+                                        color: AppColors.textPrimary,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    '${myProgress.toInt()}%',
+                                    style: const TextStyle(
+                                      color: AppColors.primary,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (gt.description.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  gt.description,
+                                  style: const TextStyle(
+                                    color: AppColors.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 8),
+                              LinearProgressIndicator(
+                                value: myProgress / 100,
+                                backgroundColor: AppColors.background,
+                                valueColor: const AlwaysStoppedAnimation<Color>(
+                                  AppColors.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          );
+        });
+      },
+    );
   }
 
   void _showDeleteChatDialog() {
@@ -554,25 +1063,13 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
                 navigator.pop();
               }
             },
-            child: const Text('حذف', style: TextStyle(color: Colors.red)),
+            child: const Text('حذف', style: TextStyle(color: AppColors.error)),
           ),
         ],
       ),
     );
   }
 
-  String _formatMessageTime(DateTime time) {
-    final now = DateTime.now();
-    final difference = now.difference(time);
-
-    if (difference.inDays > 0) {
-      return '${time.day}/${time.month}';
-    } else if (difference.inHours > 0) {
-      return '${time.hour}:${time.minute.toString().padLeft(2, '0')}';
-    } else if (difference.inMinutes > 0) {
-      return '${difference.inMinutes}ق';
-    } else {
-      return 'الآن';
-    }
-  }
+  bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
 }

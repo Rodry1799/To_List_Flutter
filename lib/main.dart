@@ -10,6 +10,7 @@ import 'package:to_list/controllers/theme_controller.dart';
 import 'package:to_list/controllers/language_controller.dart';
 import 'package:to_list/controllers/auth_controller.dart';
 import 'package:to_list/controllers/notification_controller.dart';
+import 'package:to_list/controllers/pomodoro_controller.dart';
 import 'package:to_list/controllers/profile_controller.dart';
 import 'package:to_list/controllers/task_controller.dart';
 import 'package:to_list/database/database_helper.dart';
@@ -33,6 +34,7 @@ void main() async {
   Get.put<NotificationController>(NotificationController());
   Get.lazyPut<ProfileController>(() => ProfileController(), fenix: true);
   Get.lazyPut<TaskController>(() => TaskController(), fenix: true);
+  Get.lazyPut<PomodoroController>(() => PomodoroController(), fenix: true);
 
   // تحسين الأداء والسرعة
   PerformanceUtils.optimizePerformance();

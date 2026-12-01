@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:to_list/controllers/color_controller.dart';
+import 'package:to_list/controllers/pomodoro_controller.dart';
 import 'package:to_list/controllers/task_controller.dart';
 import 'package:to_list/models/task_model.dart';
+import 'package:to_list/screens/pomodoro_screen.dart';
 import 'edit_task_screen.dart';
 
 class TaskDetailsScreen extends StatefulWidget {
@@ -321,6 +323,40 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen>
             children: [
               Expanded(
                 child: ElevatedButton.icon(
+                  onPressed: () {
+                    final pomodoroController = Get.put(PomodoroController());
+                    pomodoroController.selectTask(currentTask);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const PomodoroScreen(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.timer_rounded, color: Colors.black),
+                  label: const Text(
+                    'بدء جلسة بومودورو للتركيز',
+                    style: TextStyle(
+                      color: Colors.black,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.amberAccent,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
                   onPressed: () => _toggleTaskCompletion(),
                   icon: Icon(
                     currentTask.isCompleted ? Icons.undo : Icons.check_circle,
@@ -468,7 +504,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen>
   }
 
   Widget _buildTaskProgress() {
-    double progress = currentTask.isCompleted ? 100.0 : 70.0;
+    double progress = currentTask.effectiveProgress;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -598,18 +634,38 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen>
     );
   }
 
-  void _updateTaskProgress(double progress) {
-    // هنا يمكن إضافة منطق حفظ التقدم في قاعدة البيانات
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('تم تحديث التقدم إلى ${progress.toInt()}%'),
-        backgroundColor: Colors.green,
-      ),
+  Future<void> _updateTaskProgress(double progress) async {
+    final isNowCompleted = progress >= 100;
+    final updated = currentTask.copyWith(
+      progress: progress,
+      isCompleted: isNowCompleted,
+      updatedAt: DateTime.now(),
     );
 
-    // إذا وصل التقدم إلى 100%، يمكن تمييز المهمة كمكتملة
-    if (progress == 100 && !currentTask.isCompleted) {
-      _toggleTaskCompletion();
+    final success = await _taskController.updateTask(updated);
+    if (!mounted) return;
+
+    if (success) {
+      setState(() {
+        currentTask = updated;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isNowCompleted
+                ? 'تم إكمال المهمة 100%!'
+                : 'تم حفظ التقدم (${progress.toInt()}%)',
+          ),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('فشل في حفظ التقدم'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 

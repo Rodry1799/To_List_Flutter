@@ -1,26 +1,15 @@
 import 'package:flutter/material.dart';
-
-// --- الخطوة 1: إنشاء نموذج بيانات للمحادثة ---
-// هذا يجعل الكود أكثر تنظيماً وسهولة في التعامل مع البيانات
-class Conversation {
-  final String id;
-  final String name;
-  final String message;
-  final String time;
-  final String avatarUrl;
-  final int unreadCount;
-  final bool isOnline;
-
-  Conversation({
-    required this.id,
-    required this.name,
-    required this.message,
-    required this.time,
-    required this.avatarUrl,
-    this.unreadCount = 0,
-    this.isOnline = false,
-  });
-}
+import 'package:get/get.dart';
+import 'package:intl/intl.dart';
+import 'package:to_list/controllers/chat_controller.dart';
+import 'package:to_list/controllers/task_controller.dart';
+import 'package:to_list/models/chat_model.dart';
+import 'package:to_list/models/task_model.dart';
+import 'package:to_list/screens/chat/chat_screen.dart';
+import 'package:to_list/screens/chat/create_chat_screen.dart';
+import 'package:to_list/screens/tasks/enhanced_create_task.dart';
+import 'package:to_list/screens/tasks/task_details_screen.dart';
+import 'package:to_list/utils/app_colors.dart';
 
 class InboxScreen extends StatefulWidget {
   const InboxScreen({super.key});
@@ -29,67 +18,21 @@ class InboxScreen extends StatefulWidget {
   State<InboxScreen> createState() => _InboxScreenState();
 }
 
-class _InboxScreenState extends State<InboxScreen>
-    with TickerProviderStateMixin {
-  late AnimationController _fadeController;
-  late AnimationController _slideController;
-  late Animation<double> _fadeAnimation;
-  late Animation<Offset> _slideAnimation;
-  late TextEditingController _searchController;
-
-  // قائمة فارغة - الدردشة قيد التطوير
-  final List<Conversation> _conversations = [];
-  List<Conversation> _filteredConversations = [];
-
-  void _filterConversations(String query) {
-    if (query.isEmpty) {
-      _filteredConversations = _conversations;
-    } else {
-      _filteredConversations = _conversations
-          .where(
-            (c) =>
-                c.name.toLowerCase().contains(query.toLowerCase()) ||
-                c.message.toLowerCase().contains(query.toLowerCase()),
-          )
-          .toList();
-    }
-    setState(() {});
-  }
+class _InboxScreenState extends State<InboxScreen> {
+  final ChatController _chatController = Get.put(ChatController());
+  final TaskController _taskController = Get.find<TaskController>();
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
 
   @override
   void initState() {
     super.initState();
-    _fadeController = AnimationController(
-      duration: const Duration(milliseconds: 800),
-      vsync: this,
-    );
-    _slideController = AnimationController(
-      duration: const Duration(milliseconds: 600),
-      vsync: this,
-    );
-    _searchController = TextEditingController();
-    _filteredConversations = _conversations;
-    _searchController.addListener(
-      () => _filterConversations(_searchController.text),
-    );
-
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _fadeController, curve: Curves.easeInOut),
-    );
-
-    _slideAnimation =
-        Tween<Offset>(begin: const Offset(0, 0.3), end: Offset.zero).animate(
-          CurvedAnimation(parent: _slideController, curve: Curves.easeOutBack),
-        );
-
-    _fadeController.forward();
-    _slideController.forward();
+    _chatController.loadChats();
+    _taskController.loadTasks();
   }
 
   @override
   void dispose() {
-    _fadeController.dispose();
-    _slideController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -97,220 +40,146 @@ class _InboxScreenState extends State<InboxScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC), // لون خلفية أساسي
-      body: SafeArea(
-        child: Container(
-          // استخدام حاوية لتطبيق الخلفية المتدرجة
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFFF8FAFC), Color(0xFFE2E8F0)],
-            ),
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        backgroundColor: AppColors.surface,
+        elevation: 0,
+        centerTitle: true,
+        leading: IconButton(
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: AppColors.textPrimary,
+            size: 20,
           ),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: const Text(
+          'البريد الوارد',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.bold,
+            fontSize: 19,
+          ),
+        ),
+      ),
+      body: Obx(() {
+        final chats = _chatController.chats.where((c) {
+          if (_query.isEmpty) return true;
+          return c.name.toLowerCase().contains(_query.toLowerCase()) ||
+              (c.lastMessage?.toLowerCase().contains(_query.toLowerCase()) ??
+                  false);
+        }).toList();
+
+        final pendingTasks = _taskController.pendingTasks.where((t) {
+          if (_query.isEmpty) return true;
+          return t.title.toLowerCase().contains(_query.toLowerCase()) ||
+              t.description.toLowerCase().contains(_query.toLowerCase());
+        }).toList();
+
+        return RefreshIndicator(
+          onRefresh: () async {
+            await _chatController.loadChats();
+            await _taskController.loadTasks();
+          },
+          color: AppColors.primary,
+          backgroundColor: AppColors.surface,
           child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(20),
-            child: FadeTransition(
-              opacity: _fadeAnimation,
-              child: SlideTransition(
-                position: _slideAnimation,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Header with Team Chat Title
-                    _buildHeader(),
-                    const SizedBox(height: 24),
-
-                    // Search Bar with enhanced design
-                    _buildSearchBar(),
-                    const SizedBox(height: 32),
-
-                    // Quick Actions for Team Tasks
-                    _buildQuickActions(),
-                    const SizedBox(height: 32),
-
-                    // قسم المحادثات أصبح ديناميكياً
-                    _buildSectionHeader(
-                      'كل المحادثات',
-                      Icons.chat_bubble,
-                      const Color(0xFF3B82F6),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // --- التحسين الرئيسي: استخدام ListView.builder ---
-                    // بدلاً من القوائم الثابتة، نستخدم قائمة ديناميكية
-                    _filteredConversations.isEmpty
-                        ? _buildEmptyState()
-                        : ListView.builder(
-                            itemCount: _filteredConversations.length,
-                            shrinkWrap:
-                                true, // ضروري داخل SingleChildScrollView
-                            physics:
-                                const NeverScrollableScrollPhysics(), // لمنع التمرير المزدوج
-                            itemBuilder: (context, index) {
-                              final conversation =
-                                  _filteredConversations[index];
-                              // --- التحسين: جعل العناصر قابلة للسحب ---
-                              return Dismissible(
-                                key: Key(conversation.id),
-                                direction: DismissDirection.endToStart,
-                                onDismissed: (direction) {
-                                  setState(() {
-                                    _conversations.removeWhere(
-                                      (c) => c.id == conversation.id,
-                                    );
-                                    _filterConversations(
-                                      _searchController.text,
-                                    );
-                                  });
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        '${conversation.name} حُذفت',
-                                      ),
-                                    ),
-                                  );
-                                },
-                                background: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 20,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.redAccent,
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  alignment: Alignment.centerRight,
-                                  child: const Icon(
-                                    Icons.delete_outline,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                child: _buildMessageItem(
-                                  conversation: conversation,
-                                ),
-                              );
-                            },
-                          ),
-
-                    const SizedBox(height: 24),
-                    // Add Chat Button
-                    _buildAddChatButton(),
-                  ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHeader(chats.length, pendingTasks.length),
+                const SizedBox(height: 18),
+                _buildSearchBar(),
+                const SizedBox(height: 18),
+                _buildQuickActions(),
+                const SizedBox(height: 24),
+                _buildSectionHeader(
+                  'المحادثات الواردة (${chats.length})',
+                  Icons.chat_bubble_rounded,
+                  AppColors.primary,
                 ),
-              ),
+                const SizedBox(height: 12),
+                if (chats.isEmpty)
+                  _buildEmptySection(
+                    icon: Icons.mark_chat_read_outlined,
+                    text: 'لا توجد محادثات مطابقة حالياً',
+                  )
+                else
+                  ...chats.map(_buildChatTile),
+                const SizedBox(height: 24),
+                _buildSectionHeader(
+                  'مهام قيد الانتظار (${pendingTasks.length})',
+                  Icons.inbox_rounded,
+                  AppColors.secondary,
+                ),
+                const SizedBox(height: 12),
+                if (pendingTasks.isEmpty)
+                  _buildEmptySection(
+                    icon: Icons.task_alt_rounded,
+                    text: 'لا توجد مهام معلقة في صندوق الوارد 🎉',
+                  )
+                else
+                  ...pendingTasks.map(_buildTaskTile),
+              ],
             ),
           ),
-        ),
-      ),
+        );
+      }),
     );
   }
 
-  // --- التحسين: ويدجت لعرض الحالة الفارغة ---
-  Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 50.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.construction, size: 80, color: Colors.orange[400]),
-            const SizedBox(height: 20),
-            Text(
-              'الدردشة قيد التطوير',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: Colors.grey[600],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'هذه الميزة ستكون متاحة قريباً.\nنعمل على تطويرها لتقديم أفضل تجربة لك.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16, color: Colors.grey[500]),
-            ),
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.orange[50],
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.orange[200]!),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.info_outline, color: Colors.orange[600], size: 20),
-                  const SizedBox(width: 8),
-                  Text(
-                    'قريباً جداً',
-                    style: TextStyle(
-                      color: Colors.orange[600],
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
+  Widget _buildHeader(int chatCount, int pendingCount) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF667EEA), Color(0xFF764BA2)],
+          colors: AppColors.primaryGradient,
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF667EEA).withValues(alpha: 0.3),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
+            color: AppColors.primary.withValues(alpha: 0.3),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'المهام الجماعية',
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'صندوق الوارد والنشاط',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'تابع تقدم فريقك في الوقت الفعلي',
-                style: TextStyle(
-                  fontSize: 14,
-                  // ignore: deprecated_member_use
-                  color: Colors.white.withValues(alpha: 0.9),
+                const SizedBox(height: 6),
+                Text(
+                  '$chatCount محادثة نشطة  •  $pendingCount مهمة بانتظار التنفيذ',
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(15),
+              color: Colors.white.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(14),
             ),
             child: const Icon(
-              Icons.groups_rounded,
+              Icons.inbox_rounded,
               color: Colors.white,
-              size: 28,
+              size: 26,
             ),
           ),
         ],
@@ -319,36 +188,36 @@ class _InboxScreenState extends State<InboxScreen>
   }
 
   Widget _buildSearchBar() {
-    return Hero(
-      tag: 'searchBar',
-      child: Container(
-        decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.08),
-              blurRadius: 20,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: TextField(
-          controller: _searchController,
-          decoration: const InputDecoration(
-            hintText: 'البحث في المحادثات والمهام...',
-            hintStyle: TextStyle(color: Color.fromARGB(255, 131, 129, 129)),
-            prefixIcon: Padding(
-              padding: EdgeInsets.all(12),
-              child: Icon(Icons.search, color: Color(0xFF667EEA)),
-            ),
-            suffixIcon: Padding(
-              padding: EdgeInsets.all(12),
-              child: Icon(Icons.filter_list, color: Colors.grey),
-            ),
-            border: InputBorder.none,
-            contentPadding: EdgeInsets.all(20),
-          ),
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+      ),
+      child: TextField(
+        controller: _searchController,
+        onChanged: (val) => setState(() => _query = val.trim()),
+        style: const TextStyle(color: AppColors.textPrimary),
+        cursorColor: AppColors.primary,
+        decoration: InputDecoration(
+          hintText: 'ابحث في المحادثات أو المهام المعلقة...',
+          hintStyle: const TextStyle(color: AppColors.textSecondary),
+          prefixIcon: const Icon(Icons.search_rounded, color: AppColors.primary),
+          suffixIcon: _query.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: AppColors.textSecondary,
+                    size: 18,
+                  ),
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() => _query = '');
+                  },
+                )
+              : null,
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.all(16),
         ),
       ),
     );
@@ -360,25 +229,31 @@ class _InboxScreenState extends State<InboxScreen>
         Expanded(
           child: _buildActionCard(
             'إنشاء مهمة',
-            Icons.add_task,
-            const Color(0xFF10B981),
-            () {},
+            Icons.add_task_rounded,
+            AppColors.success,
+            () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const EnhancedCreateTaskScreen(),
+              ),
+            ),
           ),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: _buildActionCard(
-            'انضم للدردشة',
-            Icons.qr_code_scanner,
-            const Color(0xFF3B82F6),
-            () {},
+            'محادثة جديدة',
+            Icons.add_comment_rounded,
+            AppColors.primary,
+            () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const CreateChatScreen()),
+            ),
           ),
         ),
       ],
     );
   }
-
-  // --- الدوال المضافة لإصلاح الأخطاء ---
 
   Widget _buildActionCard(
     String title,
@@ -388,24 +263,25 @@ class _InboxScreenState extends State<InboxScreen>
   ) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(20),
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: color, size: 24),
-            const SizedBox(width: 12),
+            Icon(icon, color: color, size: 22),
+            const SizedBox(width: 10),
             Text(
               title,
               style: TextStyle(
                 color: color,
                 fontWeight: FontWeight.bold,
-                fontSize: 15,
+                fontSize: 14,
               ),
             ),
           ],
@@ -417,137 +293,149 @@ class _InboxScreenState extends State<InboxScreen>
   Widget _buildSectionHeader(String title, IconData icon, Color color) {
     return Row(
       children: [
-        Icon(icon, color: color, size: 24),
-        const SizedBox(width: 12),
+        Icon(icon, color: color, size: 20),
+        const SizedBox(width: 10),
         Text(
           title,
-          style: Theme.of(
-            context,
-          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
         ),
-        const Spacer(),
-        Icon(Icons.more_horiz, color: Colors.grey[500]),
       ],
     );
   }
 
-  // --- التحسين: الويدجت تستقبل كائن Conversation كاملاً ---
-  Widget _buildMessageItem({required Conversation conversation}) {
-    return Card(
-      elevation: 2,
-      margin: const EdgeInsets.only(bottom: 16),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      shadowColor: Colors.black.withValues(alpha: 0.05),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 10,
-        ),
-        leading: Stack(
-          children: [
-            CircleAvatar(
-              radius: 28,
-              backgroundImage: NetworkImage(conversation.avatarUrl),
+  Widget _buildEmptySection({required IconData icon, required String text}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, size: 36, color: AppColors.textSecondary),
+          const SizedBox(height: 10),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 13,
             ),
-            // --- التحسين: إضافة مؤشر الحالة "أونلاين" ---
-            if (conversation.isOnline)
-              Positioned(
-                right: 0,
-                bottom: 0,
-                child: Container(
-                  height: 16,
-                  width: 16,
-                  decoration: BoxDecoration(
-                    color: Colors.green,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: Theme.of(context).cardColor,
-                      width: 2,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        title: Text(
-          conversation.name,
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        subtitle: Text(
-          conversation.message,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: Colors.grey[600]),
-        ),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              conversation.time,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            if (conversation.unreadCount > 0) ...[
-              const SizedBox(height: 4),
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).primaryColor,
-                  shape: BoxShape.circle,
-                ),
-                child: Text(
-                  conversation.unreadCount.toString(),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-        onTap: () {
-          // TO DO: Navigate to chat screen
-        },
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildAddChatButton() {
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton.icon(
-        onPressed: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('الدردشة قيد التطوير - ستكون متاحة قريباً'),
-              backgroundColor: Colors.orange,
-              duration: Duration(seconds: 2),
-            ),
-          );
-        },
-        icon: const Icon(Icons.construction, color: Colors.white),
-        label: const Text(
-          'الدردشة قيد التطوير',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 16,
+  Widget _buildChatTile(Chat chat) {
+    final isGroup = chat.type == ChatType.group;
+    final accent = isGroup ? AppColors.secondary : AppColors.primary;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        leading: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(
+            isGroup ? Icons.group_rounded : Icons.person_rounded,
+            color: accent,
           ),
         ),
-        style: ElevatedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          backgroundColor: Colors.orange[600],
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+        title: Text(
+          chat.name,
+          style: const TextStyle(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.bold,
+            fontSize: 15,
           ),
-          elevation: 5,
-          shadowColor: Colors.orange.withValues(alpha: 0.4),
+        ),
+        subtitle: Text(
+          chat.lastMessage ?? 'اضغط لفتح المحادثة',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+        ),
+        trailing: chat.lastMessageTime != null
+            ? Text(
+                DateFormat('HH:mm').format(chat.lastMessageTime!),
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 11,
+                ),
+              )
+            : const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.textSecondary,
+              ),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => ChatScreen(chat: chat)),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTaskTile(Task task) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        leading: Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: task.iconColor.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(task.icon, color: task.iconColor, size: 20),
+        ),
+        title: Text(
+          task.title,
+          style: const TextStyle(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
+          ),
+        ),
+        subtitle: Text(
+          '${task.time}  •  التقدم ${task.effectiveProgress.toInt()}%',
+          style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+        ),
+        trailing: IconButton(
+          icon: const Icon(
+            Icons.radio_button_unchecked_rounded,
+            color: AppColors.textSecondary,
+          ),
+          onPressed: () => _taskController.toggleTaskCompletion(task.id),
+          tooltip: 'تمييز كمكتملة',
+        ),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => TaskDetailsScreen(task: task),
+          ),
         ),
       ),
     );

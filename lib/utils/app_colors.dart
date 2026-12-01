@@ -5,6 +5,7 @@ class AppColors {
   static const Color background = Color(0xFF0F172A); // Slate 900
   static const Color surface = Color(0xFF1E293B); // Slate 800
   static const Color card = Color(0xFF1E293B); // Slate 800
+  static const Color border = Color(0xFF334155); // Slate 700
 
   // Primary Accents (Vibrant Blue & Purple)
   static const Color primary = Color(0xFF2962FF); // Vibrant Blue

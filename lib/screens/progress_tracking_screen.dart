@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:intl/intl.dart';
+import 'package:to_list/controllers/task_controller.dart';
 import 'package:to_list/models/task_model.dart';
+import 'package:to_list/screens/tasks/enhanced_create_task.dart';
+import 'package:to_list/screens/tasks/task_details_screen.dart';
+import 'package:to_list/utils/app_colors.dart';
 
 class ProgressTrackingScreen extends StatefulWidget {
   const ProgressTrackingScreen({super.key});
@@ -10,279 +16,325 @@ class ProgressTrackingScreen extends StatefulWidget {
 
 class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
     with TickerProviderStateMixin {
-  // Animation Controllers
-  late AnimationController _fadeController;
-  late AnimationController _slideController;
-  late AnimationController _chartController;
-  late AnimationController _progressController;
+  final TaskController _taskController = Get.find<TaskController>();
 
-  // Animations
-  late Animation<double> _fadeAnimation;
-  late Animation<Offset> _slideAnimation;
-  late Animation<double> _chartAnimation;
+  late AnimationController _progressController;
   late Animation<double> _progressAnimation;
 
-  // Data Models
-  List<TaskData> tasks = [
-    TaskData('تطوير الواجهة', 85, Colors.blue, 'يوليو 2025'),
-    TaskData('تصميم قاعدة البيانات', 92, Colors.green, 'يوليو 2025'),
-    TaskData('اختبار النظام', 67, Colors.orange, 'أغسطس 2025'),
-    TaskData('توثيق المشروع', 45, Colors.purple, 'أغسطس 2025'),
-    TaskData('النشر والتطوير', 30, Colors.red, 'سبتمبر 2025'),
-  ];
-
-  List<ChartData> weeklyProgress = [
-    ChartData('الأسبوع 1', 20),
-    ChartData('الأسبوع 2', 35),
-    ChartData('الأسبوع 3', 55),
-    ChartData('الأسبوع 4', 72),
-    ChartData('الأسبوع 5', 85),
-  ];
-
-  // Current view state
-  String selectedTimeframe = 'هذا الشهر';
-  bool showDetailedView = false;
-  int editingTaskIndex = -1;
+  String _selectedTimeframe = 'الكل';
+  bool _showDetailedView = false;
+  String? _editingTaskId;
 
   @override
   void initState() {
     super.initState();
-    _setupAnimations();
-  }
-
-  void _setupAnimations() {
-    _fadeController = AnimationController(
-      duration: Duration(milliseconds: 1000),
-      vsync: this,
-    );
-
-    _slideController = AnimationController(
-      duration: Duration(milliseconds: 800),
-      vsync: this,
-    );
-
-    _chartController = AnimationController(
-      duration: Duration(milliseconds: 1200),
-      vsync: this,
-    );
-
     _progressController = AnimationController(
-      duration: Duration(milliseconds: 1500),
+      duration: const Duration(milliseconds: 900),
       vsync: this,
     );
-
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _fadeController, curve: Curves.easeInOut),
-    );
-
-    _slideAnimation = Tween<Offset>(begin: Offset(0, 0.5), end: Offset.zero)
-        .animate(
-          CurvedAnimation(parent: _slideController, curve: Curves.easeOutBack),
-        );
-
-    _chartAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _chartController, curve: Curves.elasticOut),
-    );
-
     _progressAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _progressController,
-        curve: Curves.easeInOutCubic,
-      ),
+      CurvedAnimation(parent: _progressController, curve: Curves.easeOutCubic),
     );
-
-    // Start animations
-    _fadeController.forward();
-    _slideController.forward();
-
-    Future.delayed(Duration(milliseconds: 300), () {
-      if (mounted) {
-        _chartController.forward();
-      }
-    });
-
-    Future.delayed(Duration(milliseconds: 600), () {
-      if (mounted) {
-        _progressController.forward();
-      }
-    });
+    _progressController.forward();
+    _taskController.loadTasks();
   }
 
   @override
   void dispose() {
-    _fadeController.dispose();
-    _slideController.dispose();
-    _chartController.dispose();
     _progressController.dispose();
     super.dispose();
+  }
+
+  List<Task> _filterByTimeframe(List<Task> allTasks) {
+    final now = DateTime.now();
+    switch (_selectedTimeframe) {
+      case 'هذا الأسبوع':
+        final weekStart = DateTime(now.year, now.month, now.day)
+            .subtract(const Duration(days: 6));
+        return allTasks
+            .where((t) => !t.createdAt.isBefore(weekStart))
+            .toList();
+      case 'هذا الشهر':
+        return allTasks
+            .where(
+              (t) =>
+                  t.createdAt.year == now.year &&
+                  t.createdAt.month == now.month,
+            )
+            .toList();
+      default:
+        return allTasks;
+    }
+  }
+
+  List<_ChartBarData> _buildChartData(List<Task> tasks) {
+    final now = DateTime.now();
+
+    if (_selectedTimeframe == 'هذا الأسبوع') {
+      return List.generate(7, (i) {
+        final day = DateTime(now.year, now.month, now.day)
+            .subtract(Duration(days: 6 - i));
+        final dayTasks = tasks.where(
+          (t) =>
+              t.createdAt.year == day.year &&
+              t.createdAt.month == day.month &&
+              t.createdAt.day == day.day,
+        );
+        final avg = dayTasks.isEmpty
+            ? 0.0
+            : dayTasks.fold<double>(0.0, (s, t) => s + t.effectiveProgress) /
+                dayTasks.length;
+        return _ChartBarData(
+          DateFormat('E', 'ar').format(day),
+          avg,
+          dayTasks.length,
+        );
+      });
+    }
+
+    if (_selectedTimeframe == 'هذا الشهر') {
+      return List.generate(4, (weekIndex) {
+        final minDay = weekIndex * 7 + 1;
+        final maxDay = weekIndex == 3 ? 31 : (weekIndex + 1) * 7;
+        final weekTasks = tasks.where(
+          (t) => t.createdAt.day >= minDay && t.createdAt.day <= maxDay,
+        );
+        final avg = weekTasks.isEmpty
+            ? 0.0
+            : weekTasks.fold<double>(0.0, (s, t) => s + t.effectiveProgress) /
+                weekTasks.length;
+        return _ChartBarData('أسبوع ${weekIndex + 1}', avg, weekTasks.length);
+      });
+    }
+
+    // 'الكل' -> تقسيم حقيقي لحالات المهام أو آخر 5 أشهر
+    return List.generate(5, (i) {
+      final monthDate = DateTime(now.year, now.month - (4 - i), 1);
+      final monthTasks = tasks.where(
+        (t) =>
+            t.createdAt.year == monthDate.year &&
+            t.createdAt.month == monthDate.month,
+      );
+      final avg = monthTasks.isEmpty
+          ? 0.0
+          : monthTasks.fold<double>(0.0, (s, t) => s + t.effectiveProgress) /
+              monthTasks.length;
+      return _ChartBarData(
+        DateFormat('MMM', 'ar').format(monthDate),
+        avg,
+        monthTasks.length,
+      );
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF000000),
-      body: Container(
-        decoration: const BoxDecoration(color: Color(0xFF000000)),
-        child: SafeArea(
-          child: FadeTransition(
-            opacity: _fadeAnimation,
-            child: SlideTransition(
-              position: _slideAnimation,
-              child: CustomScrollView(
-                slivers: [
-                  // App Bar
-                  SliverAppBar(
-                    expandedHeight: 120,
-                    floating: true,
-                    backgroundColor: const Color(0xFF1A1A1A),
-                    elevation: 0,
-                    flexibleSpace: FlexibleSpaceBar(
-                      background: Container(
-                        decoration: const BoxDecoration(
-                          color: Color(0xFF1A1A1A),
-                        ),
-                        child: const SafeArea(
-                          child: Center(
-                            child: Text(
-                              'تتبع التقدم',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 24,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    actions: [
-                      IconButton(
-                        icon: const Icon(Icons.settings, color: Colors.white),
-                        onPressed: () => _showSettingsDialog(),
-                      ),
-                    ],
-                  ),
-
-                  // Content
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _buildOverallProgress(),
-                          SizedBox(height: 20),
-                          _buildTimeframeSelector(),
-                          SizedBox(height: 20),
-                          _buildChartSection(),
-                          SizedBox(height: 20),
-                          _buildTasksList(),
-                          SizedBox(height: 20),
-                          _buildStatisticsCards(),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        backgroundColor: AppColors.surface,
+        elevation: 0,
+        centerTitle: true,
+        leading: IconButton(
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: AppColors.textPrimary,
+            size: 20,
+          ),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: const Text(
+          'تتبع التقدم',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.bold,
+            fontSize: 20,
           ),
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded, color: AppColors.textPrimary),
+            tooltip: 'تحديث البيانات',
+            onPressed: _taskController.loadTasks,
+          ),
+        ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          // الانتقال إلى شاشة إنشاء مهمة وانتظار النتيجة
-          final newTask = await Navigator.pushNamed(
-            context,
-            '/create_task', // تأكد من أن هذا المسار معرف في تطبيقك
+      body: Obx(() {
+        if (_taskController.isLoading.value && _taskController.tasks.isEmpty) {
+          return const Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
           );
+        }
 
-          // إذا تم إرجاع مهمة جديدة، قم بتحويلها وإضافتها إلى القائمة
-          if (newTask != null && newTask is Task) {
-            setState(() {
-              tasks.add(
-                TaskData(
-                  newTask.title,
-                  0.0, // New task starts with 0 progress
-                  newTask.iconColor,
-                  newTask.time, // Using time as a deadline for now
-                ),
-              );
-            });
-          }
+        final scopedTasks = _filterByTimeframe(_taskController.tasks.toList());
+
+        return RefreshIndicator(
+          onRefresh: _taskController.loadTasks,
+          color: AppColors.primary,
+          backgroundColor: AppColors.surface,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildOverallProgress(scopedTasks),
+                const SizedBox(height: 18),
+                _buildTimeframeSelector(),
+                const SizedBox(height: 18),
+                _buildChartSection(scopedTasks),
+                const SizedBox(height: 18),
+                _buildStatisticsCards(scopedTasks),
+                const SizedBox(height: 18),
+                _buildTasksList(scopedTasks),
+              ],
+            ),
+          ),
+        );
+      }),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const EnhancedCreateTaskScreen(),
+            ),
+          );
         },
-        backgroundColor: Color(0xFF667EEA),
-        icon: Icon(Icons.add, color: Colors.white),
-        label: Text('إضافة مهمة', style: TextStyle(color: Colors.white)),
+        backgroundColor: AppColors.primary,
+        icon: const Icon(Icons.add_rounded, color: Colors.white),
+        label: const Text(
+          'إضافة مهمة',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
       ),
     );
   }
 
-  Widget _buildOverallProgress() {
-    double overallProgress =
-        tasks.fold(0.0, (sum, task) => sum + task.progress) / tasks.length;
+  Widget _buildOverallProgress(List<Task> tasks) {
+    final totalCount = tasks.length;
+    final completedCount =
+        tasks.where((t) => t.isCompleted || t.effectiveProgress >= 100).length;
+    final inProgressCount = tasks
+        .where(
+          (t) =>
+              !t.isCompleted &&
+              t.effectiveProgress > 0 &&
+              t.effectiveProgress < 100,
+        )
+        .length;
+    final pendingCount = tasks
+        .where((t) => !t.isCompleted && t.effectiveProgress == 0)
+        .length;
+
+    final double overallProgress = totalCount == 0
+        ? 0.0
+        : tasks.fold<double>(0.0, (sum, t) => sum + t.effectiveProgress) /
+            totalCount;
 
     return AnimatedBuilder(
       animation: _progressAnimation,
       builder: (context, child) {
+        final animatedPercent = overallProgress * _progressAnimation.value;
         return Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: const Color(0xFF1A1A1A),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.grey[800]!),
+            color: AppColors.card,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
           ),
           child: Column(
             children: [
-              const Text(
-                'التقدم الإجمالي',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-              SizedBox(height: 20),
-              Stack(
-                alignment: Alignment.center,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  SizedBox(
-                    width: 120,
-                    height: 120,
-                    child: CircularProgressIndicator(
-                      value: _progressAnimation.value * (overallProgress / 100),
-                      strokeWidth: 8,
-                      backgroundColor: Colors.grey[800],
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        Colors.blue,
-                      ),
+                  const Text(
+                    'التقدم الإجمالي الحقيقي',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
                     ),
                   ),
-                  Text(
-                    '${(overallProgress * _progressAnimation.value).toInt()}%',
-                    style: const TextStyle(
-                      fontSize: 24,
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '$totalCount مهمة',
+                      style: const TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],
               ),
-              SizedBox(height: 20),
+              const SizedBox(height: 22),
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  SizedBox(
+                    width: 128,
+                    height: 128,
+                    child: CircularProgressIndicator(
+                      value: (animatedPercent / 100).clamp(0.0, 1.0),
+                      strokeWidth: 10,
+                      backgroundColor: AppColors.background,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        overallProgress >= 100
+                            ? AppColors.success
+                            : AppColors.primary,
+                      ),
+                      strokeCap: StrokeCap.round,
+                    ),
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${animatedPercent.toInt()}%',
+                        style: const TextStyle(
+                          fontSize: 28,
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const Text(
+                        'نسبة الإنجاز',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 22),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
                   _buildProgressStat(
-                    'المهام المكتملة',
-                    '${tasks.where((t) => t.progress >= 100).length}',
+                    'مكتملة',
+                    '$completedCount',
+                    AppColors.success,
                   ),
                   _buildProgressStat(
-                    'المهام الجارية',
-                    '${tasks.where((t) => t.progress < 100 && t.progress > 0).length}',
+                    'جارية',
+                    '$inProgressCount',
+                    AppColors.warning,
                   ),
                   _buildProgressStat(
-                    'المهام المعلقة',
-                    '${tasks.where((t) => t.progress == 0).length}',
+                    'معلقة',
+                    '$pendingCount',
+                    AppColors.textSecondary,
                   ),
                 ],
               ),
@@ -293,7 +345,7 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
     );
   }
 
-  Widget _buildProgressStat(String label, String value) {
+  Widget _buildProgressStat(String label, String value, Color color) {
     return Column(
       children: [
         Text(
@@ -301,46 +353,55 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
-            color: Color(0xFF667EEA),
+            color: color,
           ),
         ),
-        Text(label, style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+        ),
       ],
     );
   }
 
   Widget _buildTimeframeSelector() {
-    List<String> timeframes = ['هذا الأسبوع', 'هذا الشهر', 'هذا العام'];
+    const timeframes = ['الكل', 'هذا الأسبوع', 'هذا الشهر'];
 
     return SizedBox(
-      height: 50,
-      child: ListView.builder(
+      height: 44,
+      child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: timeframes.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
         itemBuilder: (context, index) {
-          bool isSelected = selectedTimeframe == timeframes[index];
-          return AnimatedContainer(
-            duration: Duration(milliseconds: 300),
-            margin: EdgeInsets.only(right: 12),
-            padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? Colors.white
-                  : Colors.white.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(25),
-              border: Border.all(
-                color: isSelected ? Color(0xFF667EEA) : Colors.transparent,
-                width: 2,
+          final label = timeframes[index];
+          final isSelected = _selectedTimeframe == label;
+          return GestureDetector(
+            onTap: () => setState(() => _selectedTimeframe = label),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              decoration: BoxDecoration(
+                gradient: isSelected
+                    ? const LinearGradient(colors: AppColors.primaryGradient)
+                    : null,
+                color: isSelected ? null : AppColors.card,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color: isSelected
+                      ? AppColors.primary
+                      : AppColors.border.withValues(alpha: 0.7),
+                ),
               ),
-            ),
-            child: GestureDetector(
-              onTap: () =>
-                  setState(() => selectedTimeframe = timeframes[index]),
-              child: Text(
-                timeframes[index],
-                style: TextStyle(
-                  color: isSelected ? Color(0xFF667EEA) : Colors.white,
-                  fontWeight: FontWeight.w600,
+              child: Center(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: isSelected ? Colors.white : AppColors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
                 ),
               ),
             ),
@@ -350,148 +411,15 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
     );
   }
 
-  Widget _buildChartSection() {
-    return AnimatedBuilder(
-      animation: _chartAnimation,
-      builder: (context, child) {
-        return Container(
-          padding: EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.1),
-                blurRadius: 15,
-                offset: Offset(0, 5),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'التقدم الأسبوعي',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                    ),
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.more_vert, color: Colors.grey[600]),
-                    onPressed: () => _showChartOptions(),
-                  ),
-                ],
-              ),
-              SizedBox(height: 20),
-              SizedBox(
-                height: 200,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: weeklyProgress.asMap().entries.map((entry) {
-                    ChartData data = entry.value;
-                    double animatedHeight =
-                        _chartAnimation.value * (data.value / 100) * 160;
+  Widget _buildChartSection(List<Task> tasks) {
+    final bars = _buildChartData(tasks);
 
-                    return Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        AnimatedContainer(
-                          duration: Duration(milliseconds: 300),
-                          width: 30,
-                          height: animatedHeight,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.bottomCenter,
-                              end: Alignment.topCenter,
-                              colors: [Color(0xFF667EEA), Color(0xFF764BA2)],
-                            ),
-                            borderRadius: BorderRadius.circular(15),
-                          ),
-                        ),
-                        SizedBox(height: 10),
-                        Text(
-                          data.label,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey[600],
-                          ),
-                        ),
-                      ],
-                    );
-                  }).toList(),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildTasksList() {
     return Container(
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A1A1A),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.grey[800]!),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: EdgeInsets.all(20),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'المهام',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-                Switch(
-                  value: showDetailedView,
-                  onChanged: (value) =>
-                      setState(() => showDetailedView = value),
-                  activeColor: Color(0xFF667EEA),
-                ),
-              ],
-            ),
-          ),
-          ...tasks.asMap().entries.map((entry) {
-            int index = entry.key;
-            TaskData task = entry.value;
-            return _buildTaskItem(task, index);
-          }),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTaskItem(TaskData task, int index) {
-    bool isEditing = editingTaskIndex == index;
-
-    return AnimatedContainer(
-      duration: Duration(milliseconds: 300),
-      margin: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      padding: EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isEditing
-            ? Colors.blue.withValues(alpha: 0.1)
-            : const Color(0xFF2A2A2A),
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: isEditing ? Colors.blue : Colors.grey[700]!,
-          width: 1,
-        ),
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -499,92 +427,106 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Text(
-                  task.name,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                  ),
+              const Text(
+                'مخطط الإنجاز',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
                 ),
               ),
-              Row(
-                children: [
-                  Text(
-                    '${task.progress.toInt()}%',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: task.color,
-                    ),
-                  ),
-                  SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: () => _editTask(index),
-                    child: Icon(
-                      isEditing ? Icons.check : Icons.edit,
-                      size: 20,
-                      color: isEditing ? Colors.green : Colors.grey[600],
-                    ),
-                  ),
-                ],
+              Text(
+                _selectedTimeframe,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                ),
               ),
             ],
           ),
-          SizedBox(height: 12),
-
-          if (isEditing) ...[
-            Slider(
-              value: task.progress,
-              min: 0,
-              max: 100,
-              divisions: 20,
-              activeColor: task.color,
-              onChanged: (value) {
-                setState(() {
-                  tasks[index].progress = value;
-                });
-              },
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 175,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: bars.map((bar) {
+                final barHeight = (bar.value / 100.0) * 120.0;
+                return Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Text(
+                        '${bar.value.toInt()}%',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 350),
+                        width: 22,
+                        height: barHeight < 6 && bar.count > 0
+                            ? 6
+                            : barHeight,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.bottomCenter,
+                            end: Alignment.topCenter,
+                            colors: bar.value >= 100
+                                ? [AppColors.success, const Color(0xFF69F0AE)]
+                                : AppColors.primaryGradient,
+                          ),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        bar.label,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
             ),
-          ] else ...[
-            LinearProgressIndicator(
-              value: task.progress / 100,
-              backgroundColor: Colors.grey[200],
-              valueColor: AlwaysStoppedAnimation<Color>(task.color),
-            ),
-          ],
-
-          if (showDetailedView) ...[
-            SizedBox(height: 8),
-            Text(
-              'موعد التسليم: ${task.deadline}',
-              style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-            ),
-          ],
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildStatisticsCards() {
+  Widget _buildStatisticsCards(List<Task> tasks) {
+    final total = tasks.length;
+    final completed =
+        tasks.where((t) => t.isCompleted || t.effectiveProgress >= 100).length;
+    final remaining = total - completed;
+    final completionRate =
+        total == 0 ? 0 : ((completed / total) * 100).round();
+
     return Row(
       children: [
         Expanded(
           child: _buildStatCard(
-            'الإنتاجية',
-            '87%',
-            Icons.trending_up,
-            Color(0xFF10B981),
+            'معدل الإكمال',
+            '$completionRate%',
+            Icons.trending_up_rounded,
+            AppColors.success,
           ),
         ),
-        SizedBox(width: 16),
+        const SizedBox(width: 14),
         Expanded(
           child: _buildStatCard(
-            'الوقت المتبقي',
-            '12 يوم',
-            Icons.access_time,
-            Color(0xFFF59E0B),
+            'المهام المتبقية',
+            '$remaining مهمة',
+            Icons.pending_actions_rounded,
+            AppColors.warning,
           ),
         ),
       ],
@@ -598,141 +540,236 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
     Color color,
   ) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A1A1A),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey[800]!),
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
       ),
       child: Column(
         children: [
           Container(
-            padding: EdgeInsets.all(12),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
+              color: color.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, color: color, size: 24),
+            child: Icon(icon, color: color, size: 22),
           ),
-          SizedBox(height: 12),
+          const SizedBox(height: 10),
           Text(
             value,
             style: TextStyle(
-              fontSize: 20,
+              fontSize: 19,
               fontWeight: FontWeight.bold,
               color: color,
             ),
           ),
-          SizedBox(height: 4),
-          Text(title, style: TextStyle(fontSize: 14, color: Colors.grey[400])),
+          const SizedBox(height: 4),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.textSecondary,
+            ),
+          ),
         ],
       ),
     );
   }
 
-  void _editTask(int index) {
-    setState(() {
-      if (editingTaskIndex == index) {
-        editingTaskIndex = -1; // إنهاء التحرير
-      } else {
-        editingTaskIndex = index; // بدء التحرير
-      }
-    });
-  }
-
-  void _showSettingsDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('إعدادات التتبع'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text('تصدير البيانات'),
-              leading: Icon(Icons.download),
-              onTap: () {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('ميزة التصدير قيد التطوير')),
-                );
-              },
+  Widget _buildTasksList(List<Task> tasks) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'تفاصيل تقدم المهام (${tasks.length})',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                Row(
+                  children: [
+                    const Text(
+                      'التفاصيل',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    Switch(
+                      value: _showDetailedView,
+                      onChanged: (v) => setState(() => _showDetailedView = v),
+                      activeThumbColor: AppColors.primary,
+                    ),
+                  ],
+                ),
+              ],
             ),
-            ListTile(
-              title: Text('إعادة تعيين البيانات'),
-              leading: Icon(Icons.refresh),
-              onTap: () {
-                Navigator.pop(context);
-                _resetData();
-              },
-            ),
-          ],
-        ),
+          ),
+          if (tasks.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 32, horizontal: 20),
+              child: Center(
+                child: Text(
+                  'لا توجد مهام في هذه الفترة الزمنية',
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+              ),
+            )
+          else
+            ...tasks.map(_buildTaskItem),
+          const SizedBox(height: 12),
+        ],
       ),
     );
   }
 
-  void _showChartOptions() {
-    showModalBottomSheet(
-      context: context,
-      builder: (context) => Container(
-        padding: EdgeInsets.all(16),
+  Widget _buildTaskItem(Task task) {
+    final isEditing = _editingTaskId == task.id;
+    final progress = task.effectiveProgress;
+    final barColor = progress >= 100 ? AppColors.success : task.iconColor;
+
+    return GestureDetector(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => TaskDetailsScreen(task: task),
+        ),
+      ),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: isEditing
+              ? AppColors.primary.withValues(alpha: 0.08)
+              : AppColors.background,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isEditing
+                ? AppColors.primary
+                : AppColors.border.withValues(alpha: 0.6),
+          ),
+        ),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ListTile(
-              title: Text('عرض تفصيلي'),
-              leading: Icon(Icons.bar_chart),
-              onTap: () {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('العرض التفصيلي قيد التطوير')),
-                );
-              },
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: task.iconColor.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(task.icon, color: task.iconColor, size: 18),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    task.title,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                      decoration: task.isCompleted
+                          ? TextDecoration.lineThrough
+                          : null,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Text(
+                  '${progress.toInt()}%',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: barColor,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  onPressed: () {
+                    setState(() {
+                      _editingTaskId = isEditing ? null : task.id;
+                    });
+                  },
+                  icon: Icon(
+                    isEditing ? Icons.check_circle_rounded : Icons.edit_rounded,
+                    size: 20,
+                    color: isEditing
+                        ? AppColors.success
+                        : AppColors.textSecondary,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  tooltip: isEditing ? 'إنهاء التعديل' : 'تعديل النسبة',
+                ),
+              ],
             ),
-            ListTile(
-              title: Text('تصدير الرسم البياني'),
-              leading: Icon(Icons.image),
-              onTap: () {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('ميزة التصدير قيد التطوير')),
-                );
-              },
-            ),
+            const SizedBox(height: 10),
+            if (isEditing)
+              Slider(
+                value: progress,
+                min: 0,
+                max: 100,
+                divisions: 20,
+                activeColor: AppColors.primary,
+                inactiveColor: AppColors.surface,
+                onChanged: (value) async {
+                  final updated = task.copyWith(
+                    progress: value,
+                    isCompleted: value >= 100,
+                    updatedAt: DateTime.now(),
+                  );
+                  await _taskController.updateTask(updated);
+                },
+              )
+            else
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: LinearProgressIndicator(
+                  value: progress / 100,
+                  backgroundColor: AppColors.surface,
+                  valueColor: AlwaysStoppedAnimation<Color>(barColor),
+                  minHeight: 6,
+                ),
+              ),
+            if (_showDetailedView) ...[
+              const SizedBox(height: 8),
+              Text(
+                'الموعد: ${task.time}  •  أُنشئت في ${DateFormat('d/M/yyyy').format(task.createdAt)}',
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
-
-  void _resetData() {
-    setState(() {
-      for (var task in tasks) {
-        task.progress = 0;
-      }
-      editingTaskIndex = -1;
-    });
-    if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('تم إعادة تعيين البيانات')));
-  }
 }
 
-// Data Models
-class TaskData {
-  final String name;
-  double progress;
-  final Color color;
-  final String deadline;
-
-  TaskData(this.name, this.progress, this.color, this.deadline);
-}
-
-class ChartData {
+class _ChartBarData {
   final String label;
   final double value;
+  final int count;
 
-  ChartData(this.label, this.value);
+  _ChartBarData(this.label, this.value, this.count);
 }

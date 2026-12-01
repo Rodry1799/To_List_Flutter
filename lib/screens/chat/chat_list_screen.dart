@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import '../../controllers/chat_controller.dart';
 import '../../controllers/auth_controller.dart';
@@ -15,35 +16,14 @@ class ChatListScreen extends StatefulWidget {
   State<ChatListScreen> createState() => _ChatListScreenState();
 }
 
-class _ChatListScreenState extends State<ChatListScreen>
-    with TickerProviderStateMixin {
+class _ChatListScreenState extends State<ChatListScreen> {
   final ChatController chatController = Get.put(ChatController());
   final AuthController authController = Get.find<AuthController>();
-  late AnimationController _fadeController;
-  late Animation<double> _fadeAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _initializeAnimations();
-  }
-
-  void _initializeAnimations() {
-    _fadeController = AnimationController(
-      duration: const Duration(milliseconds: 800),
-      vsync: this,
-    );
-
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _fadeController, curve: Curves.easeInOut),
-    );
-
-    _fadeController.forward();
-  }
+  final TextEditingController _searchTextController = TextEditingController();
 
   @override
   void dispose() {
-    _fadeController.dispose();
+    _searchTextController.dispose();
     super.dispose();
   }
 
@@ -51,14 +31,18 @@ class _ChatListScreenState extends State<ChatListScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: FadeTransition(
-        opacity: _fadeAnimation,
+      body: RefreshIndicator(
+        onRefresh: chatController.loadChats,
+        color: AppColors.primary,
+        backgroundColor: AppColors.surface,
         child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            _buildAppBar(),
+            _buildHeader(),
+            _buildUserInfoCard(),
             _buildSearchBar(),
-            _buildUserInfo(),
             _buildChatsList(),
+            const SliverToBoxAdapter(child: SizedBox(height: 100)),
           ],
         ),
       ),
@@ -66,154 +50,121 @@ class _ChatListScreenState extends State<ChatListScreen>
     );
   }
 
-  Widget _buildAppBar() {
-    return SliverAppBar(
-      expandedHeight: 120,
-      floating: false,
-      pinned: true,
-      backgroundColor: AppColors.background,
-      elevation: 0,
-      flexibleSpace: FlexibleSpaceBar(
-        background: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [AppColors.background, AppColors.surface],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.end,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.1),
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.chat_bubble_outline_rounded,
-                          color: Colors.white,
-                          size: 24,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'المحادثات',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 24,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                            Text(
-                              'تواصل مع الأصدقاء وشارك المهام',
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSearchBar() {
+  Widget _buildHeader() {
     return SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-          ),
-          child: TextField(
-            onChanged: chatController.updateSearchQuery,
-            style: const TextStyle(color: AppColors.textPrimary),
-            cursorColor: AppColors.primary,
-            decoration: InputDecoration(
-              hintText: 'البحث في المحادثات...',
-              hintStyle: TextStyle(color: AppColors.textSecondary),
-              prefixIcon: Icon(
-                Icons.search_rounded,
-                color: AppColors.textSecondary,
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+        child: Obx(() {
+          final totalChats = chatController.chats.length;
+          return Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: AppColors.primaryGradient,
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primary.withValues(alpha: 0.3),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.chat_bubble_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
               ),
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.all(16),
-            ),
-          ),
-        ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Text(
+                          'المحادثات',
+                          style: TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '$totalChats',
+                            style: const TextStyle(
+                              color: AppColors.primary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      'تواصل مع فريقك وشارك المهام مباشرة',
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        }),
       ),
     );
   }
 
-  Widget _buildUserInfo() {
+  Widget _buildUserInfoCard() {
     return SliverToBoxAdapter(
       child: Obx(() {
         final user = authController.currentUser.value;
         if (user == null) return const SizedBox.shrink();
 
         return Container(
-          margin: const EdgeInsets.symmetric(
-            horizontal: 20,
-            vertical: 0,
-          ), // Reduced vertical spacing
-          padding: const EdgeInsets.all(16),
+          margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: AppColors.card,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.1),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
           ),
           child: Row(
             children: [
               Container(
-                width: 50,
-                height: 50,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(25),
-                  border: Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.2),
-                  ),
+                  color: AppColors.primary.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(
+                child: const Icon(
                   Icons.person_rounded,
                   color: AppColors.primary,
-                  size: 24,
+                  size: 22,
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -222,50 +173,64 @@ class _ChatListScreenState extends State<ChatListScreen>
                       user.fullName,
                       style: const TextStyle(
                         color: AppColors.textPrimary,
-                        fontSize: 16,
+                        fontSize: 15,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
-                      'رقمك: ${user.userNumber}',
-                      style: TextStyle(
+                      'معرّفك: ${user.userNumber}',
+                      style: const TextStyle(
                         color: AppColors.textSecondary,
-                        fontSize: 14,
+                        fontSize: 12,
                       ),
                     ),
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
+              IconButton(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: user.userNumber));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('تم نسخ رقمك التعريفي بنجاح'),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+                },
+                icon: const Icon(
+                  Icons.copy_rounded,
+                  color: AppColors.textSecondary,
+                  size: 18,
                 ),
+                tooltip: 'نسخ المعرّف',
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: AppColors.success.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
+                  color: AppColors.success.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: AppColors.success.withValues(alpha: 0.2),
+                    color: AppColors.success.withValues(alpha: 0.25),
                   ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      width: 8,
-                      height: 8,
+                      width: 7,
+                      height: 7,
                       decoration: const BoxDecoration(
                         color: AppColors.success,
                         shape: BoxShape.circle,
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5),
                     const Text(
                       'متصل',
                       style: TextStyle(
                         color: AppColors.success,
-                        fontSize: 12,
+                        fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -279,30 +244,95 @@ class _ChatListScreenState extends State<ChatListScreen>
     );
   }
 
+  Widget _buildSearchBar() {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+        child: Obx(() {
+          final hasQuery = chatController.searchQuery.value.isNotEmpty;
+          return Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+            ),
+            child: TextField(
+              controller: _searchTextController,
+              onChanged: chatController.updateSearchQuery,
+              style: const TextStyle(color: AppColors.textPrimary),
+              cursorColor: AppColors.primary,
+              decoration: InputDecoration(
+                hintText: 'البحث بالاسم أو آخر رسالة...',
+                hintStyle: const TextStyle(color: AppColors.textSecondary),
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  color: AppColors.textSecondary,
+                ),
+                suffixIcon: hasQuery
+                    ? IconButton(
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: AppColors.textSecondary,
+                          size: 18,
+                        ),
+                        onPressed: () {
+                          _searchTextController.clear();
+                          chatController.updateSearchQuery('');
+                        },
+                      )
+                    : null,
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
   Widget _buildChatsList() {
     return Obx(() {
-      if (chatController.isLoading.value) {
+      if (chatController.isLoading.value && chatController.chats.isEmpty) {
         return const SliverFillRemaining(
-          child: Center(child: CircularProgressIndicator(color: Colors.white)),
+          hasScrollBody: false,
+          child: Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
+          ),
         );
       }
 
       final chats = chatController.filteredChats;
+      final isSearching = chatController.searchQuery.value.isNotEmpty;
 
       if (chats.isEmpty) {
         return SliverFillRemaining(
+          hasScrollBody: false,
           child: AnimatedEmptyState(
-            icon: Icons.chat_bubble_outline_rounded,
-            title: 'لا توجد محادثات بعد',
-            subtitle: 'ابدأ محادثة جديدة أو انضم لمجموعة وتواصل مع أصدقائك',
-            buttonText: 'محادثة جديدة',
+            icon: isSearching
+                ? Icons.search_off_rounded
+                : Icons.chat_bubble_outline_rounded,
+            title: isSearching ? 'لا توجد نتائج مطابقة' : 'لا توجد محادثات بعد',
+            subtitle: isSearching
+                ? 'جرّب البحث بكلمة مختلفة'
+                : 'ابدأ محادثة خاصة أو أنشئ مجموعة\nلمشاركة المهام مع فريقك بسهولة',
+            iconColor: AppColors.primary,
+            buttonText: isSearching ? 'مسح البحث' : 'بدء محادثة جديدة',
             onButtonPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const CreateChatScreen(),
-                ),
-              );
+              if (isSearching) {
+                _searchTextController.clear();
+                chatController.updateSearchQuery('');
+              } else {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const CreateChatScreen(),
+                  ),
+                );
+              }
             },
           ),
         );
@@ -318,24 +348,20 @@ class _ChatListScreenState extends State<ChatListScreen>
   }
 
   Widget _buildChatItem(Chat chat) {
+    final isGroup = chat.type == ChatType.group;
+    final accentColor = isGroup ? AppColors.secondary : AppColors.primary;
+
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(18),
           onTap: () {
             Navigator.push(
               context,
@@ -343,105 +369,93 @@ class _ChatListScreenState extends State<ChatListScreen>
             );
           },
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(14),
             child: Row(
               children: [
                 Container(
-                  width: 56,
-                  height: 56,
+                  width: 52,
+                  height: 52,
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: chat.type == ChatType.group
-                          ? [
-                              Colors.purple.withValues(alpha: 0.2),
-                              Colors.purple.withValues(alpha: 0.1),
-                            ]
-                          : [
-                              AppColors.primary.withValues(alpha: 0.2),
-                              AppColors.primary.withValues(alpha: 0.1),
-                            ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(20),
+                    color: accentColor.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: chat.type == ChatType.group
-                          ? Colors.purple.withValues(alpha: 0.3)
-                          : AppColors.primary.withValues(alpha: 0.3),
+                      color: accentColor.withValues(alpha: 0.3),
                     ),
                   ),
                   child: Icon(
-                    chat.type == ChatType.group
-                        ? Icons.group_rounded
-                        : Icons.person_rounded,
-                    color: chat.type == ChatType.group
-                        ? Colors.purple[300]
-                        : AppColors.primary,
-                    size: 26,
+                    isGroup ? Icons.group_rounded : Icons.person_rounded,
+                    color: accentColor,
+                    size: 24,
                   ),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        chat.name,
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              chat.name,
+                              style: const TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (chat.lastMessageTime != null)
+                            Text(
+                              _formatTime(chat.lastMessageTime!),
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 11,
+                              ),
+                            ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        chat.lastMessage ?? 'لا توجد رسائل',
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 14,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              chat.lastMessage ?? 'اضغط لبدء المحادثة...',
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 13,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (isGroup) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: accentColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '${chat.participants.length} أعضاء',
+                                style: TextStyle(
+                                  color: accentColor,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ],
                   ),
-                ),
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (chat.lastMessageTime != null)
-                      Text(
-                        _formatTime(chat.lastMessageTime!),
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 12,
-                        ),
-                      ),
-                    const SizedBox(height: 6),
-                    if (chat.type == ChatType.group)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.purple.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: Colors.purple.withValues(alpha: 0.2),
-                          ),
-                        ),
-                        child: Text(
-                          '${chat.participants.length} عضو',
-                          style: const TextStyle(
-                            color: Colors.purple,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                  ],
                 ),
               ],
             ),
@@ -453,6 +467,7 @@ class _ChatListScreenState extends State<ChatListScreen>
 
   Widget _buildFloatingActionButton() {
     return Container(
+      margin: const EdgeInsets.only(bottom: 70),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           colors: AppColors.primaryGradient,
@@ -463,8 +478,8 @@ class _ChatListScreenState extends State<ChatListScreen>
         boxShadow: [
           BoxShadow(
             color: AppColors.primary.withValues(alpha: 0.4),
-            blurRadius: 15,
-            offset: const Offset(0, 8),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -478,7 +493,7 @@ class _ChatListScreenState extends State<ChatListScreen>
         backgroundColor: Colors.transparent,
         elevation: 0,
         heroTag: 'chat_list_fab',
-        child: const Icon(Icons.add_rounded, color: Colors.white, size: 32),
+        child: const Icon(Icons.add_comment_rounded, color: Colors.white, size: 26),
       ),
     );
   }
@@ -488,11 +503,11 @@ class _ChatListScreenState extends State<ChatListScreen>
     final difference = now.difference(time);
 
     if (difference.inDays > 0) {
-      return '${difference.inDays}د';
+      return '${difference.inDays}ي';
     } else if (difference.inHours > 0) {
       return '${difference.inHours}س';
     } else if (difference.inMinutes > 0) {
-      return '${difference.inMinutes}ق';
+      return '${difference.inMinutes}د';
     } else {
       return 'الآن';
     }

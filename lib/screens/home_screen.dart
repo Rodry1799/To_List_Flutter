@@ -12,6 +12,10 @@ import 'setting/settings_screen.dart';
 import 'profile/support_page.dart';
 import 'progress_tracking_screen.dart';
 import 'favorites_screen.dart';
+import 'inbox_screen.dart';
+import 'pomodoro_screen.dart';
+import 'package:intl/intl.dart';
+import 'package:table_calendar/table_calendar.dart';
 import 'package:to_list/widgets/swipeable_task_item.dart';
 import 'package:to_list/widgets/animated_empty_state.dart';
 import 'package:to_list/widgets/custom_app_bar.dart';
@@ -236,6 +240,11 @@ class _MainScreenState extends State<MainScreen> {
                   onTap: () {
                     Navigator.pop(context);
                     setState(() => _selectedIndex = 0);
+                    _pageController.animateToPage(
+                      0,
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeOutCubic,
+                    );
                   },
                   isSelected: _selectedIndex == 0,
                 ),
@@ -245,17 +254,40 @@ class _MainScreenState extends State<MainScreen> {
                   onTap: () {
                     Navigator.pop(context);
                     setState(() => _selectedIndex = 1);
+                    _pageController.animateToPage(
+                      1,
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeOutCubic,
+                    );
                   },
                   isSelected: _selectedIndex == 1,
+                ),
+                _buildDrawerItem(
+                  icon: Icons.chat_bubble_rounded,
+                  title: 'الدردشة',
+                  onTap: () {
+                    Navigator.pop(context);
+                    setState(() => _selectedIndex = 2);
+                    _pageController.animateToPage(
+                      2,
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeOutCubic,
+                    );
+                  },
+                  isSelected: _selectedIndex == 2,
                 ),
                 _buildDrawerItem(
                   icon: Icons.inbox_rounded,
                   title: 'البريد الوارد',
                   onTap: () {
                     Navigator.pop(context);
-                    setState(() => _selectedIndex = 2);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const InboxScreen(),
+                      ),
+                    );
                   },
-                  isSelected: _selectedIndex == 2,
                 ),
                 _buildDrawerItem(
                   icon: Icons.analytics_rounded,
@@ -276,6 +308,19 @@ class _MainScreenState extends State<MainScreen> {
                     vertical: 10,
                   ),
                   child: Divider(color: AppColors.surface, thickness: 1),
+                ),
+                _buildDrawerItem(
+                  icon: Icons.timer_rounded,
+                  title: 'مؤقت بومودورو للتركيز',
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const PomodoroScreen(),
+                      ),
+                    );
+                  },
                 ),
                 _buildDrawerItem(
                   icon: Icons.star_rounded,
@@ -484,8 +529,7 @@ class _MainScreenState extends State<MainScreen> {
 }
 
 // Extracted the body of the home screen into its own widget for clarity
-class HomeScreenBody extends StatelessWidget {
-  // 1. استقبال قائمة المهام من الويدجت الأب
+class HomeScreenBody extends StatefulWidget {
   final List<Task> tasks;
   final bool isLoading;
   final Function(String) onDeleteTask;
@@ -502,64 +546,143 @@ class HomeScreenBody extends StatelessWidget {
   });
 
   @override
+  State<HomeScreenBody> createState() => _HomeScreenBodyState();
+}
+
+class _HomeScreenBodyState extends State<HomeScreenBody> {
+  DateTime _focusedDay = DateTime.now();
+  DateTime _selectedDay = DateTime.now();
+  CalendarFormat _calendarFormat = CalendarFormat.week;
+  bool _showCalendar = true;
+  bool _filterBySelectedDay = false;
+
+  List<Task> _getTasksForDay(DateTime day) {
+    return widget.tasks
+        .where((task) => isSameDay(task.createdAt, day))
+        .toList();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final displayedTasks = _filterBySelectedDay
+        ? _getTasksForDay(_selectedDay)
+        : widget.tasks;
+    final locale = Get.locale?.languageCode ?? 'ar';
+
     return SingleChildScrollView(
-      padding: EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // تضمين بطاقة التقدم من شاشة تتبع التقدم
-          ProgressCard(tasks: tasks),
+          // ملخص التقدم اليومي الحقيقي
+          ProgressCard(tasks: widget.tasks),
 
-          SizedBox(height: 30),
+          const SizedBox(height: 20),
 
-          // Today's Task Section
+          // شريط التقويم المدمج الأنيق
+          _buildIntegratedCalendar(locale),
+
+          const SizedBox(height: 24),
+
+          // ترويسة قائمة المهام
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                "Today's Task",
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ).merge(Theme.of(context).textTheme.titleLarge),
+              Expanded(
+                child: Row(
+                  children: [
+                    Text(
+                      _filterBySelectedDay
+                          ? (isSameDay(_selectedDay, DateTime.now())
+                              ? 'مهام اليوم'
+                              : 'مهام ${DateFormat('d MMM', locale).format(_selectedDay)}')
+                          : 'المهام (${displayedTasks.length})',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    if (_filterBySelectedDay) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '${displayedTasks.length}',
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
-              Text(
-                "See All",
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(color: Colors.grey[600]),
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    _filterBySelectedDay = !_filterBySelectedDay;
+                  });
+                },
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.textSecondary,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+                child: Text(
+                  _filterBySelectedDay ? 'عرض الكل' : 'مهام اليوم فقط',
+                  style: const TextStyle(fontSize: 13),
+                ),
               ),
             ],
           ),
 
-          SizedBox(height: 20),
+          const SizedBox(height: 14),
 
-          // Task List
-          isLoading
+          // قائمة المهام
+          widget.isLoading
               ? const Center(
                   child: Padding(
                     padding: EdgeInsets.all(20.0),
                     child: CircularProgressIndicator(),
                   ),
                 )
-              : tasks.isEmpty
+              : displayedTasks.isEmpty
               ? Obx(() {
                   final colorController = Get.find<ColorController>();
                   return AnimatedEmptyState(
-                    icon: Icons.assignment_outlined,
-                    title: 'لا توجد مهام حالياً',
-                    subtitle:
-                        'ابدأ بإضافة مهمة جديدة لتنظيم يومك\nواجعل حياتك أكثر إنتاجية',
+                    icon: _filterBySelectedDay
+                        ? Icons.event_available_rounded
+                        : Icons.assignment_outlined,
+                    title: _filterBySelectedDay
+                        ? 'لا توجد مهام لهذا اليوم'
+                        : 'لا توجد مهام حالياً',
+                    subtitle: _filterBySelectedDay
+                        ? 'اختر يوماً آخر من التقويم أو اضغط لعرض كل المهام'
+                        : 'ابدأ بإضافة مهمة جديدة لتنظيم يومك\nواجعل حياتك أكثر إنتاجية',
                     iconColor: colorController.primaryColor.value,
-                    buttonText: 'إضافة مهمة جديدة',
+                    buttonText: _filterBySelectedDay
+                        ? 'عرض جميع المهام'
+                        : 'إضافة مهمة جديدة',
                     onButtonPressed: () {
-                      Navigator.pushNamed(context, '/create_task');
+                      if (_filterBySelectedDay) {
+                        setState(() => _filterBySelectedDay = false);
+                      } else {
+                        Navigator.pushNamed(context, '/create_task');
+                      }
                     },
                   );
                 })
               : Column(
-                  children: tasks.map((task) {
+                  children: displayedTasks.map((task) {
                     return SwipeableTaskItem(
                       task: task,
                       onTap: () => Navigator.push(
@@ -568,12 +691,201 @@ class HomeScreenBody extends StatelessWidget {
                           builder: (context) => TaskDetailsScreen(task: task),
                         ),
                       ),
-                      onDelete: () => onDeleteTask(task.id),
-                      onToggleCompletion: () => onToggleCompletion(task.id),
-                      onToggleFavorite: () => onToggleFavorite(task.id),
+                      onDelete: () => widget.onDeleteTask(task.id),
+                      onToggleCompletion: () =>
+                          widget.onToggleCompletion(task.id),
+                      onToggleFavorite: () => widget.onToggleFavorite(task.id),
                     );
                   }).toList(),
                 ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIntegratedCalendar(String locale) {
+    final primaryColor = AppColors.primary;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: primaryColor.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.calendar_month_rounded,
+                    color: primaryColor,
+                    size: 18,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'التقويم',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        DateFormat('MMMM yyyy', locale).format(_focusedDay),
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_showCalendar)
+                  TextButton(
+                    onPressed: () {
+                      setState(() {
+                        _calendarFormat = _calendarFormat == CalendarFormat.week
+                            ? CalendarFormat.month
+                            : CalendarFormat.week;
+                      });
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: primaryColor,
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                    ),
+                    child: Text(
+                      _calendarFormat == CalendarFormat.week ? 'شهري' : 'أسبوعي',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                IconButton(
+                  onPressed: () {
+                    setState(() {
+                      _showCalendar = !_showCalendar;
+                    });
+                  },
+                  icon: Icon(
+                    _showCalendar
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    color: AppColors.textSecondary,
+                  ),
+                  tooltip: _showCalendar ? 'طي التقويم' : 'إظهار التقويم',
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+          ),
+          AnimatedCrossFade(
+            duration: const Duration(milliseconds: 220),
+            crossFadeState: _showCalendar
+                ? CrossFadeState.showFirst
+                : CrossFadeState.showSecond,
+            firstChild: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+              child: TableCalendar<Task>(
+                locale: locale,
+                firstDay: DateTime(2022, 1, 1),
+                lastDay: DateTime(2035, 12, 31),
+                focusedDay: _focusedDay,
+                calendarFormat: _calendarFormat,
+                startingDayOfWeek: StartingDayOfWeek.saturday,
+                headerVisible: false,
+                selectedDayPredicate: (day) =>
+                    _filterBySelectedDay && isSameDay(_selectedDay, day),
+                eventLoader: _getTasksForDay,
+                onDaySelected: (selectedDay, focusedDay) {
+                  setState(() {
+                    if (_filterBySelectedDay &&
+                        isSameDay(_selectedDay, selectedDay)) {
+                      _filterBySelectedDay = false;
+                    } else {
+                      _selectedDay = selectedDay;
+                      _focusedDay = focusedDay;
+                      _filterBySelectedDay = true;
+                    }
+                  });
+                },
+                onPageChanged: (focusedDay) {
+                  setState(() {
+                    _focusedDay = focusedDay;
+                  });
+                },
+                calendarStyle: CalendarStyle(
+                  defaultTextStyle: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 13,
+                  ),
+                  weekendTextStyle: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 13,
+                  ),
+                  outsideTextStyle: const TextStyle(
+                    color: AppColors.textDisabled,
+                    fontSize: 12,
+                  ),
+                  todayDecoration: BoxDecoration(
+                    color: primaryColor.withValues(alpha: 0.2),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: primaryColor, width: 1.5),
+                  ),
+                  todayTextStyle: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                  selectedDecoration: BoxDecoration(
+                    color: primaryColor,
+                    shape: BoxShape.circle,
+                  ),
+                  selectedTextStyle: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                  markerDecoration: const BoxDecoration(
+                    color: AppColors.secondary,
+                    shape: BoxShape.circle,
+                  ),
+                  markersMaxCount: 3,
+                  markerSize: 5,
+                ),
+                daysOfWeekStyle: const DaysOfWeekStyle(
+                  weekdayStyle: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  weekendStyle: TextStyle(
+                    color: Colors.redAccent,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+            secondChild: const SizedBox.shrink(),
+          ),
         ],
       ),
     );
@@ -591,8 +903,9 @@ class ProgressCard extends StatelessWidget {
     int completedTasks = tasks.where((task) => task.isCompleted).length;
     int totalTasks = tasks.length;
     double progressPercentage = totalTasks > 0
-        ? (completedTasks / totalTasks) * 100
-        : 0;
+        ? tasks.fold<double>(0.0, (sum, t) => sum + t.effectiveProgress) /
+            totalTasks
+        : 0.0;
 
     return Container(
       width: double.infinity,

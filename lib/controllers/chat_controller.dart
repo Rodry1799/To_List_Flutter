@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import '../models/chat_model.dart';
 import '../models/user_model.dart';
 import '../models/group_task_model.dart';
+import '../models/task_model.dart';
 import '../services/chat_service.dart';
 import 'auth_controller.dart';
+import 'task_controller.dart';
 
 class ChatController extends GetxController {
   final ChatService _chatService = ChatService();
@@ -18,6 +20,7 @@ class ChatController extends GetxController {
   
   // الحالات
   final RxBool isLoading = false.obs;
+  final RxBool isMessagesLoading = false.obs;
   final RxString currentChatId = ''.obs;
   final RxString searchQuery = ''.obs;
   
@@ -152,11 +155,40 @@ class ChatController extends GetxController {
   // تحميل رسائل دردشة معينة
   Future<void> loadMessages(String chatId) async {
     try {
+      isMessagesLoading.value = true;
       currentChatId.value = chatId;
       final messages = await _chatService.getMessages(chatId);
       currentMessages.value = messages;
     } catch (e) {
       Get.snackbar('خطأ', 'فشل في تحميل الرسائل: $e');
+    } finally {
+      isMessagesLoading.value = false;
+    }
+  }
+
+  // تحويل رسالة إلى مهمة حقيقية في قائمة مهام المستخدم
+  Future<bool> convertMessageToTask(Message message) async {
+    try {
+      final taskController = Get.find<TaskController>();
+      final title = message.content.trim();
+      if (title.isEmpty) return false;
+
+      final now = TimeOfDay.now();
+      final formattedTime = Get.context != null
+          ? now.format(Get.context!)
+          : '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+
+      final task = Task(
+        title: title.length > 60 ? '${title.substring(0, 57)}...' : title,
+        description: title,
+        icon: Icons.chat_bubble_outline_rounded,
+        iconColor: const Color(0xFF2962FF),
+        time: formattedTime,
+      );
+      return await taskController.createTask(task);
+    } catch (e) {
+      debugPrint('خطأ في تحويل الرسالة إلى مهمة: $e');
+      return false;
     }
   }
 
