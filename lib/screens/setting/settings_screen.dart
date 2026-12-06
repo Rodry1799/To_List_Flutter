@@ -43,7 +43,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onChanged: (value) {
                   Get.changeThemeMode(value ? ThemeMode.dark : ThemeMode.light);
                 },
-                activeColor: Theme.of(context).primaryColor,
+                activeThumbColor: Theme.of(context).primaryColor,
               ),
             ),
             _buildSettingsTile(

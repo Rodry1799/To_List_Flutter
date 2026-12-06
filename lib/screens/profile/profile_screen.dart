@@ -537,7 +537,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Switch(
                     value: switchValue,
                     onChanged: (value) {},
-                    activeColor: Theme.of(context).primaryColor,
+                    activeThumbColor: Theme.of(context).primaryColor,
                   )
                 else
                   Icon(

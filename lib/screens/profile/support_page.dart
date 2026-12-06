@@ -394,7 +394,7 @@ class SupportPageState extends State<SupportPage> {
               ),
               SizedBox(height: 16),
               DropdownButtonFormField<String>(
-                value: _selectedCategory,
+                initialValue: _selectedCategory,
                 decoration: InputDecoration(
                   labelText: 'فئة المشكلة',
                   border: OutlineInputBorder(),
