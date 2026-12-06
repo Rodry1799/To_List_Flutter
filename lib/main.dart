@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:get/get.dart';
 import 'package:to_list/screens/tasks/enhanced_create_task.dart';
@@ -21,6 +22,13 @@ import 'package:to_list/utils/performance_utils.dart';
 void main() async {
   // Ensure Flutter binding is initialized
   WidgetsFlutterBinding.ensureInitialized();
+
+  // تحميل متغيرات البيئة بأمان (دون كشف أي مفاتيح)
+  try {
+    await dotenv.load(fileName: '.env');
+  } catch (e) {
+    debugPrint('تعذر تحميل ملف .env: ${e.runtimeType}');
+  }
 
   // تهيئة قاعدة البيانات المحلية والترحيل إن وجد
   DatabaseHelper.ensureInitialized();

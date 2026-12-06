@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
+import 'package:to_list/utils/icon_helper.dart';
 
 class SubTask {
   final String id;
@@ -121,7 +122,7 @@ class Task {
       id: map['id'],
       title: map['title'],
       description: map['description'],
-      icon: IconData(map['icon'], fontFamily: 'MaterialIcons'),
+      icon: IconHelper.fromCodePoint(map['icon'] as int?),
       iconColor: Color(map['iconColor']),
       time: map['time'],
       isCompleted: completed,

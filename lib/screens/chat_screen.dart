@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:to_list/controllers/color_controller.dart';
+import 'package:to_list/controllers/task_controller.dart';
+import 'package:to_list/models/task_model.dart';
+import 'package:to_list/services/gemini_service.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -73,10 +76,10 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
     });
   }
 
-  void _sendMessage() {
-    if (_messageController.text.trim().isEmpty) return;
+  Future<void> _sendMessage() async {
+    if (_isTyping || _messageController.text.trim().isEmpty) return;
 
-    final userMessage = _messageController.text;
+    final userMessage = _messageController.text.trim();
 
     // إخفاء الاقتراحات بعد أول رسالة
     if (_showSuggestions) {
@@ -85,6 +88,16 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
       });
       _suggestionAnimationController.reverse();
     }
+
+    final history = _messages
+        .skip(1)
+        .map(
+          (m) => GeminiChatTurn(
+            role: m.isUser ? 'user' : 'model',
+            text: m.text,
+          ),
+        )
+        .toList();
 
     setState(() {
       _messages.add(
@@ -105,36 +118,62 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
     _scrollToBottom();
     _messageController.clear();
 
-    // محاكاة وقت التفكير والكتابة
-    final thinkingTime = _calculateThinkingTime(userMessage);
-    Future.delayed(Duration(milliseconds: thinkingTime), () {
-      if (mounted) {
-        setState(() {
-          _isTyping = false;
-          _messages.add(
-            ChatMessage(
-              text: _getAIReply(userMessage),
-              isUser: false,
-              timestamp: DateTime.now(),
-              messageType: _getMessageType(userMessage),
-              quickReplies: _getQuickReplies(userMessage),
-            ),
-          );
-        });
-        _messageAnimationController.forward().then((_) {
-          _messageAnimationController.reset();
-        });
-        _scrollToBottom();
-      }
-    });
-  }
+    final List<Task> tasks = Get.isRegistered<TaskController>()
+        ? Get.find<TaskController>().tasks.toList()
+        : const [];
 
-  int _calculateThinkingTime(String message) {
-    // حساب وقت التفكير بناءً على طول الرسالة وتعقيدها
-    final baseTime = 800;
-    final lengthFactor = (message.length / 10).clamp(0, 10).toInt() * 100;
-    final complexityFactor = _isComplexQuery(message) ? 500 : 0;
-    return baseTime + lengthFactor + complexityFactor;
+    try {
+      final reply = await GeminiService.instance.generateReply(
+        prompt: userMessage,
+        history: history,
+        userTasks: tasks,
+      );
+      if (!mounted) return;
+      setState(() {
+        _isTyping = false;
+        _messages.add(
+          ChatMessage(
+            text: reply,
+            isUser: false,
+            timestamp: DateTime.now(),
+            messageType: _getMessageType(userMessage),
+            quickReplies: _getQuickReplies(userMessage),
+          ),
+        );
+      });
+    } on GeminiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isTyping = false;
+        _messages.add(
+          ChatMessage(
+            text: e.message,
+            isUser: false,
+            timestamp: DateTime.now(),
+            messageType: MessageType.text,
+          ),
+        );
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isTyping = false;
+        _messages.add(
+          ChatMessage(
+            text: 'تعذر الاتصال بالمساعد الذكي حالياً، يرجى المحاولة مجدداً.',
+            isUser: false,
+            timestamp: DateTime.now(),
+            messageType: MessageType.text,
+          ),
+        );
+      });
+    }
+
+    if (!mounted) return;
+    _messageAnimationController.forward().then((_) {
+      _messageAnimationController.reset();
+    });
+    _scrollToBottom();
   }
 
   bool _isComplexQuery(String message) {
@@ -184,84 +223,6 @@ class _ChatScreenState extends State<ChatScreen> with TickerProviderStateMixin {
       return ['إنشاء مهمة', 'حذف مهمة', 'تعديل مهمة'];
     }
     return null;
-  }
-
-  String _getAIReply(String message) {
-    final lowerMessage = message.toLowerCase();
-
-    if (lowerMessage.contains('مهمة') || lowerMessage.contains('task')) {
-      return _getTaskHelp();
-    } else if (lowerMessage.contains('مساعدة') ||
-        lowerMessage.contains('help')) {
-      return _getGeneralHelp();
-    } else if (lowerMessage.contains('شكر') ||
-        lowerMessage.contains('thanks')) {
-      return _getThanksReply();
-    } else if (lowerMessage.contains('كيف') &&
-        (lowerMessage.contains('إنتاجية') ||
-            lowerMessage.contains('productivity'))) {
-      return _getProductivityTips();
-    } else if (lowerMessage.contains('تذكير') ||
-        lowerMessage.contains('reminder')) {
-      return _getReminderHelp();
-    } else if (lowerMessage.contains('تنظيم') ||
-        lowerMessage.contains('organize')) {
-      return _getOrganizationTips();
-    } else if (_isComplexQuery(message)) {
-      return _getDetailedExplanation(message);
-    } else {
-      return _getContextualReply(message);
-    }
-  }
-
-  String _getTaskHelp() {
-    final responses = [
-      'بالطبع! يمكنك إضافة مهمة جديدة بسهولة:\n\n• اضغط على زر ➕ في الصفحة الرئيسية\n• أدخل عنوان المهمة ووصفها\n• حدد الأولوية والموعد النهائي\n• احفظ المهمة وستظهر في قائمتك\n\nهل تريد معرفة كيفية تنظيم مهامك بشكل أفضل؟ 📝',
-      'إدارة المهام أصبحت أسهل! يمكنك:\n\n✅ إنشاء مهام جديدة بضغطة واحدة\n🎯 تصنيف المهام حسب الأولوية\n⏰ إضافة تذكيرات\n📊 تتبع التقدم\n\nما نوع المهمة التي تريد إضافتها؟',
-    ];
-    return responses[DateTime.now().millisecond % responses.length];
-  }
-
-  String _getGeneralHelp() {
-    return 'أنا هنا لمساعدتك في كل ما يتعلق بإدارة المهام! 🚀\n\nيمكنني مساعدتك في:\n\n📋 إنشاء وتنظيم المهام\n⏰ إعداد التذكيرات\n📈 تحسين الإنتاجية\n🎯 تحديد الأولويات\n📊 تتبع التقدم\n\nما الذي تحتاج مساعدة فيه تحديداً؟';
-  }
-
-  String _getThanksReply() {
-    final responses = [
-      'العفو! سعيد جداً لمساعدتك 😊\nهل هناك شيء آخر يمكنني فعله لك؟',
-      'لا شكر على واجب! هذا ما أحب فعله 🤖✨\nأي استفسارات أخرى؟',
-      'دائماً في خدمتك! 💪😊\nكيف يمكنني مساعدتك أكثر؟',
-    ];
-    return responses[DateTime.now().millisecond % responses.length];
-  }
-
-  String _getProductivityTips() {
-    return 'نصائح رائعة لتحسين الإنتاجية! 🚀\n\n🎯 **تقنية البومودورو**: اعمل 25 دقيقة، استرح 5 دقائق\n\n📋 **قاعدة الـ 2 دقيقة**: إذا كانت المهمة تستغرق أقل من دقيقتين، افعلها فوراً\n\n🔴 **مصفوفة الأولويات**: رتب المهام حسب الأهمية والإلحاح\n\n⏰ **التخطيط المسبق**: خطط ليومك في المساء السابق\n\nأي من هذه النصائح تريد معرفة المزيد عنها؟';
-  }
-
-  String _getReminderHelp() {
-    return 'التذكيرات الذكية تساعدك على عدم نسيان أي مهمة! ⏰\n\n🔔 **أنواع التذكيرات**:\n• تذكيرات وقتية محددة\n• تذكيرات متكررة يومية/أسبوعية\n• تذكيرات مبنية على الموقع\n\n⚙️ **كيفية إعدادها**:\n• افتح المهمة المطلوبة\n• اضغط على "إضافة تذكير"\n• اختر الوقت والتكرار\n\nهل تريد إعداد تذكير لمهمة معينة؟';
-  }
-
-  String _getOrganizationTips() {
-    return 'التنظيم الذكي يوفر الوقت والجهد! 📚\n\n🗂️ **استخدم الفئات**:\n• عمل | شخصي | دراسة\n• عاجل | مهم | روتيني\n\n🎨 **الألوان المميزة**:\n• أحمر للمهام العاجلة\n• أزرق للمهام الشخصية\n• أخضر للمهام المكتملة\n\n📊 **المراجعة الدورية**:\n• راجع مهامك يومياً\n• قيّم التقدم أسبوعياً\n\nأي جانب من التنظيم تريد التركيز عليه؟';
-  }
-
-  String _getDetailedExplanation(String message) {
-    final truncatedMessage = message.length > 50
-        ? '${message.substring(0, 50)}...'
-        : message;
-    return 'سؤال ممتاز! 🤔💭\n\nدعني أفكر في هذا بعناية... \n\nبناءً على استفسارك "$truncatedMessage"، أعتقد أن أفضل طريقة للإجابة هي:\n\n1️⃣ فهم السياق بشكل أعمق\n2️⃣ تقديم حلول عملية\n3️⃣ اقتراح خطوات قابلة للتطبيق\n\nهل يمكنك توضيح أكثر ما تقصده تحديداً؟ هذا سيساعدني في تقديم إجابة أكثر دقة وفائدة لك! 🎯';
-  }
-
-  String _getContextualReply(String message) {
-    final responses = [
-      'فهمت ما تقصده! 💡 هذا موضوع مثير للاهتمام.\nكيف يمكنني مساعدتك فيه بشكل أفضل؟',
-      'شكراً لك على مشاركة هذا معي! 😊\nهل تريد نصائح محددة حول هذا الموضوع؟',
-      'نقطة جيدة! 🎯 دعني أساعدك في إيجاد أفضل طريقة للتعامل مع هذا.',
-      'أقدر ثقتك في مشاركة هذا معي! 🤝\nما رأيك لو ناقشنا هذا أكثر؟',
-    ];
-    return responses[DateTime.now().millisecond % responses.length];
   }
 
   void _scrollToBottom() {

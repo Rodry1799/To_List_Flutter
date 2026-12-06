@@ -10,6 +10,7 @@ import 'package:to_list/models/chat_model.dart';
 import 'package:to_list/models/group_task_model.dart';
 import 'package:to_list/models/task_model.dart';
 import 'package:to_list/models/user_model.dart';
+import 'package:to_list/utils/icon_helper.dart';
 
 class DatabaseHelper {
   static const String _databaseName = 'to_list_app.db';
@@ -426,7 +427,7 @@ class DatabaseHelper {
       id: map['id'] as String,
       title: map['title'] as String,
       description: map['description'] as String,
-      icon: IconData(map['icon_code'] as int, fontFamily: 'MaterialIcons'),
+      icon: IconHelper.fromCodePoint(map['icon_code'] as int?),
       iconColor: Color(map['icon_color'] as int),
       time: map['time'] as String,
       isCompleted: isCompleted,
@@ -582,7 +583,7 @@ class DatabaseHelper {
       completedAt: map['completed_at'] != null
           ? DateTime.fromMillisecondsSinceEpoch(map['completed_at'] as int)
           : null,
-      icon: IconData(map['icon_code'] as int, fontFamily: 'MaterialIcons'),
+      icon: IconHelper.fromCodePoint(map['icon_code'] as int?),
       iconColor: Color(map['icon_color'] as int),
       attachments: List<String>.from(jsonDecode(map['attachments'] as String)),
       memberProgress: decodedProgress.map(

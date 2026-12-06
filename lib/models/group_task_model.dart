@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
+import 'package:to_list/utils/icon_helper.dart';
 
 enum GroupTaskStatus { pending, inProgress, completed, cancelled }
 
@@ -131,10 +132,7 @@ class GroupTask {
       completedAt: map['completedAt'] != null
           ? DateTime.fromMillisecondsSinceEpoch(map['completedAt'])
           : null,
-      icon: IconData(
-        map['icon'] ?? Icons.task_alt.codePoint,
-        fontFamily: 'MaterialIcons',
-      ),
+      icon: IconHelper.fromCodePoint(map['icon'] as int?),
       iconColor: Color(map['iconColor'] ?? Colors.blue.toARGB32()),
       attachments: List<String>.from(map['attachments'] ?? []),
       memberProgress: Map<String, TaskProgress>.from(

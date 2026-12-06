@@ -14,6 +14,7 @@ import 'progress_tracking_screen.dart';
 import 'favorites_screen.dart';
 import 'inbox_screen.dart';
 import 'pomodoro_screen.dart';
+import 'profile/assistant_screen.dart';
 import 'package:intl/intl.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'package:to_list/widgets/swipeable_task_item.dart';
@@ -308,6 +309,19 @@ class _MainScreenState extends State<MainScreen> {
                     vertical: 10,
                   ),
                   child: Divider(color: AppColors.surface, thickness: 1),
+                ),
+                _buildDrawerItem(
+                  icon: Icons.smart_toy_rounded,
+                  title: 'المساعد الذكي (Gemini)',
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const AssistantScreen(),
+                      ),
+                    );
+                  },
                 ),
                 _buildDrawerItem(
                   icon: Icons.timer_rounded,

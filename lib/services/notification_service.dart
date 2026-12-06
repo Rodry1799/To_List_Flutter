@@ -63,7 +63,6 @@ class NotificationService {
               'تنبيهات المهام',
               description: 'إشعارات تذكير المهام ومؤقت التركيز',
               importance: Importance.max,
-              sound: RawResourceAndroidNotificationSound('notification'),
               enableVibration: true,
             ),
           );
